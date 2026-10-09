@@ -85,7 +85,7 @@ class SettlementControllerTest {
             .amount(new BigDecimal("50.00"))
             .build();
 
-    when(paymentService.createGroupPayment(any(), any(), any(), any(), any())).thenReturn(payment);
+    when(paymentService.recordPayments(any())).thenReturn(List.of(payment));
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc
@@ -108,7 +108,7 @@ class SettlementControllerTest {
             .amount(new BigDecimal("50.00"))
             .build();
 
-    when(paymentService.createDirectPayment(any(), any(), any(), any())).thenReturn(payment);
+    when(paymentService.recordDirectPayment(any())).thenReturn(payment);
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc
@@ -182,7 +182,7 @@ class SettlementControllerTest {
                         .build()))
             .build();
 
-    when(paymentService.createGroupPayment(any(), any(), any(), any(), any())).thenReturn(payment);
+    when(paymentService.recordPayments(any())).thenReturn(List.of(payment));
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc
