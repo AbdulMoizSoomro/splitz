@@ -4,10 +4,14 @@ import com.splitz.expense.balancesource.NetBalanceResult;
 import com.splitz.expense.dto.DebtDTO;
 import com.splitz.expense.model.DebtSimplificationPlan;
 import com.splitz.expense.repository.LedgerRepository;
+import com.splitz.expense.repository.PairwiseDirectedAggregate;
+import com.splitz.expense.repository.PairwiseTransferKey;
 import com.splitz.expense.service.UserSimplificationPreferenceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,6 +43,15 @@ public class DebtProjectionEngine {
     List<DebtDTO> preservedDebts = new ArrayList<>();
     List<Long> sortedMembers = memberIds.stream().distinct().sorted().toList();
 
+    Set<Long> allContributingGroups = new HashSet<>();
+    for (Long memberId : sortedMembers) {
+      if (effectiveOptOuts.contains(memberId)) {
+        allContributingGroups.addAll(balances.getGroupIdsByUser().getOrDefault(memberId, Set.of()));
+      }
+    }
+    Map<PairwiseTransferKey, BigDecimal> transfers =
+        loadPairwiseTransfersMap(allContributingGroups);
+
     for (int i = 0; i < sortedMembers.size(); i++) {
       Long userA = sortedMembers.get(i);
       for (int j = i + 1; j < sortedMembers.size(); j++) {
@@ -52,8 +65,7 @@ public class DebtProjectionEngine {
         pairGroups.addAll(groupsB);
         BigDecimal pairwiseBalance = BigDecimal.ZERO;
         for (Long balanceGroupId : pairGroups) {
-          BigDecimal groupBalance =
-              ledgerRepository.calculatePairwiseBalanceInGroup(userA, userB, balanceGroupId);
+          BigDecimal groupBalance = getPairwiseBalance(transfers, userA, userB, balanceGroupId);
           pairwiseBalance = pairwiseBalance.add(groupBalance);
           // Excluding only a member's net balance still permits debt to flow through them.
           // Remove protected contributions only where the source included that member's group.
@@ -91,6 +103,43 @@ public class DebtProjectionEngine {
             usernames,
             balances.getOriginalTransactionCount());
     return new Projection(plan, List.copyOf(preservedDebts), Set.copyOf(effectiveOptOuts));
+  }
+
+  private Map<PairwiseTransferKey, BigDecimal> loadPairwiseTransfersMap(Collection<Long> groupIds) {
+    if (groupIds == null || groupIds.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    List<PairwiseDirectedAggregate> aggregates =
+        ledgerRepository.calculatePairwiseTransfersInGroups(groupIds);
+    if (aggregates == null) {
+      return null;
+    }
+    if (aggregates.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    Map<PairwiseTransferKey, BigDecimal> map = new HashMap<>();
+    for (PairwiseDirectedAggregate agg : aggregates) {
+      if (agg.getGroupId() != null && agg.getUserA() != null && agg.getUserB() != null) {
+        map.put(
+            new PairwiseTransferKey(agg.getGroupId(), agg.getUserA(), agg.getUserB()),
+            agg.getAmount());
+      }
+    }
+    return map;
+  }
+
+  private BigDecimal getPairwiseBalance(
+      Map<PairwiseTransferKey, BigDecimal> transfers, Long userA, Long userB, Long balanceGroupId) {
+    if (transfers != null) {
+      BigDecimal aToB =
+          transfers.getOrDefault(
+              new PairwiseTransferKey(balanceGroupId, userA, userB), BigDecimal.ZERO);
+      BigDecimal bToA =
+          transfers.getOrDefault(
+              new PairwiseTransferKey(balanceGroupId, userB, userA), BigDecimal.ZERO);
+      return aToB.subtract(bToA);
+    }
+    return ledgerRepository.calculatePairwiseBalanceInGroup(userA, userB, balanceGroupId);
   }
 
   public record Projection(

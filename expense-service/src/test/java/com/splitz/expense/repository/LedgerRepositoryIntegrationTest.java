@@ -179,4 +179,73 @@ public class LedgerRepositoryIntegrationTest {
     // No transaction between User 2 and User 3
     assertThat(user2WithUser3).isEqualByComparingTo(BigDecimal.ZERO);
   }
+
+  @Test
+  void testCalculatePairwiseTransfersInGroups() {
+    // User 1 pays 60.00, split 20.00 each among users 1, 2, 3
+    Expense expense =
+        Expense.builder()
+            .group(group)
+            .paidBy(1L)
+            .amount(new BigDecimal("60.00"))
+            .currency("EUR")
+            .description("Dinner")
+            .build();
+    expense.setSplits(
+        List.of(
+            ExpenseSplit.builder()
+                .expense(expense)
+                .userId(1L)
+                .splitType(SplitType.EQUAL)
+                .shareAmount(new BigDecimal("20.00"))
+                .build(),
+            ExpenseSplit.builder()
+                .expense(expense)
+                .userId(2L)
+                .splitType(SplitType.EQUAL)
+                .shareAmount(new BigDecimal("20.00"))
+                .build(),
+            ExpenseSplit.builder()
+                .expense(expense)
+                .userId(3L)
+                .splitType(SplitType.EQUAL)
+                .shareAmount(new BigDecimal("20.00"))
+                .build()));
+    expenseRepository.save(expense);
+
+    // User 2 pays User 1 5.00
+    Payment payment =
+        Payment.builder()
+            .type(PaymentType.GROUP)
+            .groupId(group.getId())
+            .payerId(2L)
+            .payeeId(1L)
+            .amount(new BigDecimal("5.00"))
+            .status(SettlementStatus.COMPLETED)
+            .build();
+    paymentRepository.save(payment);
+
+    List<PairwiseDirectedAggregate> results =
+        ledgerRepository.calculatePairwiseTransfersInGroups(List.of(group.getId()));
+
+    assertThat(results).isNotEmpty();
+
+    // Map: (userA, userB) -> amount
+    Map<String, BigDecimal> transferMap =
+        results.stream()
+            .collect(
+                Collectors.toMap(
+                    r -> r.getUserA() + "->" + r.getUserB(), PairwiseDirectedAggregate::getAmount));
+
+    assertThat(transferMap.get("1->2")).isEqualByComparingTo(new BigDecimal("20.00"));
+    assertThat(transferMap.get("1->3")).isEqualByComparingTo(new BigDecimal("20.00"));
+    assertThat(transferMap.get("2->1")).isEqualByComparingTo(new BigDecimal("5.00"));
+
+    // Net calculation derived from batched transfers:
+    BigDecimal net1With2 =
+        transferMap
+            .getOrDefault("1->2", BigDecimal.ZERO)
+            .subtract(transferMap.getOrDefault("2->1", BigDecimal.ZERO));
+    assertThat(net1With2).isEqualByComparingTo(new BigDecimal("15.00"));
+  }
 }

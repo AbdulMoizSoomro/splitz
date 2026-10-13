@@ -5,26 +5,34 @@ import com.splitz.expense.client.UserClient;
 import com.splitz.expense.dto.BalanceDTO;
 import com.splitz.expense.dto.CounterpartyResponseDTO;
 import com.splitz.expense.dto.DebtDTO;
+import com.splitz.expense.dto.DebtSimplificationPlanDTO;
 import com.splitz.expense.dto.FriendBalanceResponseDTO;
 import com.splitz.expense.dto.FriendGroupBalanceDTO;
 import com.splitz.expense.dto.GroupBalanceResponseDTO;
+import com.splitz.expense.dto.SimplifiedDebtTransactionDTO;
 import com.splitz.expense.dto.UserBalanceResponseDTO;
 import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.exception.ResourceNotFoundException;
+import com.splitz.expense.model.DebtSimplificationPlan;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupSimplificationSettings;
 import com.splitz.expense.model.Payment;
+import com.splitz.expense.model.PlanStatus;
 import com.splitz.expense.model.SettlementStatus;
+import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.netting.DebtProjectionEngine;
 import com.splitz.expense.repository.ExpenseRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.LedgerRepository;
+import com.splitz.expense.repository.PairwiseDirectedAggregate;
+import com.splitz.expense.repository.PairwiseTransferKey;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.expense.repository.UserBalanceAggregate;
 import com.splitz.expense.repository.UserGroupAggregate;
 import com.splitz.expense.service.GroupSimplificationSettingsService;
+import com.splitz.expense.service.UserSimplificationPreferenceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -66,6 +74,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
   private final DebtProjectionEngine debtProjectionEngine;
   private final GroupSimplificationSettingsService settingsService;
   private final LedgerRepository ledgerRepository;
+  private final UserSimplificationPreferenceService preferenceService;
 
   @Override
   public List<CounterpartyResponseDTO> getCounterparties(Long userId) {
@@ -185,7 +194,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     } else {
       Map<Long, String> usernames = new HashMap<>();
       userMap.forEach((userId, user) -> usernames.put(userId, user.getUsername()));
-      debtDTOs = projectGroupDebts(groupId, memberIds, netBalances, settings, usernames).debts();
+      debtDTOs = projectGroupDebts(groupId, memberIds, settings, usernames).debts();
     }
 
     return GroupBalanceResponseDTO.builder()
@@ -193,6 +202,126 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
         .balances(balanceDTOs)
         .simplifiedDebts(debtDTOs)
         .build();
+  }
+
+  @Override
+  public DebtSimplificationPlanDTO computeSimplificationPlan(Long groupId) {
+    if (!groupRepository.existsById(groupId)) {
+      throw new ResourceNotFoundException("Group not found with id: " + groupId);
+    }
+
+    GroupSimplificationSettings settings = settingsService.readSettings(groupId);
+    List<GroupMember> members = groupMemberRepository.findByGroupId(groupId);
+    List<Long> memberIds = members.stream().map(GroupMember::getUserId).toList();
+    if (!settings.isSimplificationEnabled()) {
+      Set<Long> effectiveOptOuts =
+          preferenceService.effectiveOptOutUserIds(settings.getOptOutUserIds(), memberIds);
+      return emptyPlan(groupId, settings, effectiveOptOuts);
+    }
+
+    List<UserResponse> users = userClient.getUsersByIds(memberIds);
+    Map<Long, String> usernames = new HashMap<>();
+    if (users != null) {
+      for (UserResponse user : users) {
+        if (user.getId() != null) {
+          usernames.put(user.getId(), user.getUsername());
+        }
+      }
+    }
+
+    DebtProjectionEngine.Projection projection =
+        projectGroupDebts(groupId, memberIds, settings, usernames);
+
+    return toPlanDTO(projection.plan(), settings, projection.optedOutUserIds());
+  }
+
+  private DebtSimplificationPlanDTO emptyPlan(
+      Long groupId, GroupSimplificationSettings settings, Set<Long> effectiveOptOutUserIds) {
+    return DebtSimplificationPlanDTO.builder()
+        .groupId(groupId)
+        .scope(settings.getSimplificationScope().name())
+        .status(PlanStatus.PROPOSED.name())
+        .simplificationEnabled(false)
+        .originalTransactionCount(0)
+        .simplifiedTransactionCount(0)
+        .totalDebtVolume(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+        .optedOutUserIds(new HashSet<>(effectiveOptOutUserIds))
+        .transactions(Collections.emptyList())
+        .build();
+  }
+
+  private DebtSimplificationPlanDTO toPlanDTO(
+      DebtSimplificationPlan plan,
+      GroupSimplificationSettings settings,
+      Set<Long> effectiveOptOutUserIds) {
+    List<SimplifiedDebtTransactionDTO> transactionDTOs =
+        plan != null && plan.getTransactions() != null
+            ? plan.getTransactions().stream()
+                .map(
+                    tx ->
+                        SimplifiedDebtTransactionDTO.builder()
+                            .fromUserId(tx.getFromUserId())
+                            .fromUsername(tx.getFromUsername())
+                            .toUserId(tx.getToUserId())
+                            .toUsername(tx.getToUsername())
+                            .amount(tx.getAmount())
+                            .status(tx.getStatus() != null ? tx.getStatus().name() : null)
+                            .build())
+                .collect(Collectors.toList())
+            : Collections.emptyList();
+
+    return DebtSimplificationPlanDTO.builder()
+        .groupId(plan != null ? plan.getGroupId() : settings.getGroupId())
+        .scope(settings.getSimplificationScope().name())
+        .status(
+            plan != null && plan.getStatus() != null
+                ? plan.getStatus().name()
+                : PlanStatus.PROPOSED.name())
+        .simplificationEnabled(settings.isSimplificationEnabled())
+        .originalTransactionCount(plan != null ? plan.getOriginalTransactionCount() : 0)
+        .simplifiedTransactionCount(plan != null ? plan.getSimplifiedTransactionCount() : 0)
+        .totalDebtVolume(
+            plan != null
+                ? plan.getTotalDebtVolume()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+        .optedOutUserIds(new HashSet<>(effectiveOptOutUserIds))
+        .transactions(transactionDTOs)
+        .build();
+  }
+
+  private Map<PairwiseTransferKey, BigDecimal> loadPairwiseTransfersMap(Collection<Long> groupIds) {
+    if (groupIds == null || groupIds.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    List<PairwiseDirectedAggregate> aggregates =
+        ledgerRepository.calculatePairwiseTransfersInGroups(groupIds);
+    if (aggregates == null) {
+      return null;
+    }
+    if (aggregates.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    Map<PairwiseTransferKey, BigDecimal> map = new HashMap<>();
+    for (PairwiseDirectedAggregate agg : aggregates) {
+      if (agg.getGroupId() != null && agg.getUserA() != null && agg.getUserB() != null) {
+        map.put(
+            new PairwiseTransferKey(agg.getGroupId(), agg.getUserA(), agg.getUserB()),
+            agg.getAmount());
+      }
+    }
+    return map;
+  }
+
+  private BigDecimal getPairwiseNet(
+      Map<PairwiseTransferKey, BigDecimal> transfers, Long groupId, Long userA, Long userB) {
+    if (transfers != null) {
+      BigDecimal aToB =
+          transfers.getOrDefault(new PairwiseTransferKey(groupId, userA, userB), BigDecimal.ZERO);
+      BigDecimal bToA =
+          transfers.getOrDefault(new PairwiseTransferKey(groupId, userB, userA), BigDecimal.ZERO);
+      return aToB.subtract(bToA);
+    }
+    return ledgerRepository.calculatePairwiseBalanceInGroup(userA, userB, groupId);
   }
 
   private List<DebtDTO> calculateRawDebts(
@@ -204,13 +333,14 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
     List<Long> sortedMemberIds = new ArrayList<>(memberIds);
     Collections.sort(sortedMemberIds);
+    Map<PairwiseTransferKey, BigDecimal> transfers = loadPairwiseTransfersMap(List.of(groupId));
 
     for (int i = 0; i < sortedMemberIds.size(); i++) {
       Long userA = sortedMemberIds.get(i);
       for (int j = i + 1; j < sortedMemberIds.size(); j++) {
         Long userB = sortedMemberIds.get(j);
 
-        BigDecimal net = ledgerRepository.calculatePairwiseBalanceInGroup(userA, userB, groupId);
+        BigDecimal net = getPairwiseNet(transfers, groupId, userA, userB);
         if (net != null && net.compareTo(BALANCE_TOLERANCE) >= 0) {
           UserResponse fromUser = userMap.get(userB);
           UserResponse toUser = userMap.get(userA);
@@ -251,10 +381,10 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
       GroupSimplificationSettings settings = settingsService.readSettings(groupId);
 
       if (!settings.isSimplificationEnabled()) {
+        Map<PairwiseTransferKey, BigDecimal> transfers = loadPairwiseTransfersMap(List.of(groupId));
         for (Long memberId : memberIds) {
           if (!memberId.equals(userId)) {
-            BigDecimal pairwiseBalance =
-                ledgerRepository.calculatePairwiseBalanceInGroup(userId, memberId, groupId);
+            BigDecimal pairwiseBalance = getPairwiseNet(transfers, groupId, userId, memberId);
             if (pairwiseBalance != null
                 && pairwiseBalance.abs().compareTo(BALANCE_TOLERANCE) >= 0) {
               counterpartyBalances.put(
@@ -268,12 +398,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
         }
       } else {
         DebtProjectionEngine.Projection projection =
-            projectGroupDebts(
-                groupId,
-                memberIds,
-                calculateGroupBalances(groupId, memberIds),
-                settings,
-                Collections.emptyMap());
+            projectIntraGroupDebts(groupId, memberIds, settings, Collections.emptyMap());
         for (DebtDTO debt : projection.debts()) {
           Long otherId = null;
           BigDecimal delta = BigDecimal.ZERO;
@@ -296,14 +421,23 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
   private DebtProjectionEngine.Projection projectGroupDebts(
       Long groupId,
       List<Long> memberIds,
-      Map<Long, BigDecimal> netBalances,
+      GroupSimplificationSettings settings,
+      Map<Long, String> usernames) {
+    NetBalanceResult balances = resolveGroupNetBalanceResult(groupId, memberIds, settings);
+    return debtProjectionEngine.project(
+        groupId, memberIds, settings.getOptOutUserIds(), balances, usernames);
+  }
+
+  private DebtProjectionEngine.Projection projectIntraGroupDebts(
+      Long groupId,
+      List<Long> memberIds,
       GroupSimplificationSettings settings,
       Map<Long, String> usernames) {
     NetBalanceResult balances =
         NetBalanceResult.builder()
-            .netBalances(netBalances)
             .groupIdsByUser(
                 memberIds.stream().collect(Collectors.toMap(id -> id, id -> Set.of(groupId))))
+            .netBalances(calculateGroupBalances(groupId, memberIds))
             .originalTransactionCount(
                 (int)
                     (expenseRepository.countByGroupId(groupId)
@@ -311,6 +445,62 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
             .build();
     return debtProjectionEngine.project(
         groupId, memberIds, settings.getOptOutUserIds(), balances, usernames);
+  }
+
+  private NetBalanceResult resolveGroupNetBalanceResult(
+      Long groupId, List<Long> memberIds, GroupSimplificationSettings settings) {
+    if (settings.getSimplificationScope() == SimplificationScope.CROSS_GROUP) {
+      List<GroupMember> memberships = groupMemberRepository.findByUserIdIn(memberIds);
+      Map<Long, Set<Long>> groupIdsByUser =
+          memberships.stream()
+              .collect(
+                  Collectors.groupingBy(
+                      GroupMember::getUserId,
+                      Collectors.mapping(
+                          membership -> membership.getGroup().getId(), Collectors.toSet())));
+      Set<Long> allGroupIds =
+          groupIdsByUser.values().stream().flatMap(Collection::stream).collect(Collectors.toSet());
+
+      Map<Long, BigDecimal> netBalances = new HashMap<>();
+      if (allGroupIds.isEmpty()) {
+        for (Long memberId : memberIds) {
+          netBalances.put(memberId, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        }
+        return NetBalanceResult.builder()
+            .groupIdsByUser(Map.copyOf(groupIdsByUser))
+            .netBalances(Collections.unmodifiableMap(netBalances))
+            .originalTransactionCount(0)
+            .build();
+      }
+
+      Map<Long, Map<Long, BigDecimal>> balances = calculateBalancesInGroups(memberIds, allGroupIds);
+
+      for (Long memberId : memberIds) {
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        Map<Long, BigDecimal> byGroup = balances.get(memberId);
+        if (byGroup != null) {
+          for (Long userGroupId : groupIdsByUser.getOrDefault(memberId, Collections.emptySet())) {
+            total = total.add(byGroup.getOrDefault(userGroupId, BigDecimal.ZERO));
+          }
+        }
+        netBalances.put(memberId, total);
+      }
+      return NetBalanceResult.builder()
+          .groupIdsByUser(Map.copyOf(groupIdsByUser))
+          .netBalances(Collections.unmodifiableMap(netBalances))
+          .originalTransactionCount(0)
+          .build();
+    } else {
+      return NetBalanceResult.builder()
+          .groupIdsByUser(
+              memberIds.stream().collect(Collectors.toMap(id -> id, id -> Set.of(groupId))))
+          .netBalances(calculateGroupBalances(groupId, memberIds))
+          .originalTransactionCount(
+              (int)
+                  (expenseRepository.countByGroupId(groupId)
+                      + paymentRepository.countByGroupId(groupId)))
+          .build();
+    }
   }
 
   private void accumulateGlobalSettlements(

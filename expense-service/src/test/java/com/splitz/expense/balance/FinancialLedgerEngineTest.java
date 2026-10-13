@@ -2,6 +2,7 @@ package com.splitz.expense.balance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -21,6 +22,7 @@ import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupSimplificationSettings;
 import com.splitz.expense.model.PlanStatus;
 import com.splitz.expense.model.SettlementStatus;
+import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.model.SimplifiedDebtTransaction;
 import com.splitz.expense.model.TransactionStatus;
 import com.splitz.expense.netting.DebtNettingEngine;
@@ -29,6 +31,7 @@ import com.splitz.expense.repository.ExpenseRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.LedgerRepository;
+import com.splitz.expense.repository.PairwiseDirectedAggregate;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.expense.repository.UserBalanceAggregate;
 import com.splitz.expense.repository.UserGroupAggregate;
@@ -39,6 +42,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,6 +58,7 @@ class FinancialLedgerEngineTest {
   private DebtNettingEngine debtNettingEngine;
   private GroupSimplificationSettingsService settingsService;
   private LedgerRepository ledgerRepository;
+  private UserSimplificationPreferenceService preferences;
 
   private FinancialLedgerEngine engine;
 
@@ -67,14 +72,13 @@ class FinancialLedgerEngineTest {
     debtNettingEngine = mock(DebtNettingEngine.class);
     settingsService = mock(GroupSimplificationSettingsService.class);
     ledgerRepository = mock(LedgerRepository.class);
+    preferences = mock(UserSimplificationPreferenceService.class);
     when(settingsService.readSettings(anyLong()))
         .thenAnswer(inv -> GroupSimplificationSettings.defaults(inv.getArgument(0)));
     when(ledgerRepository.calculateGroupBalances(anyLong())).thenReturn(Collections.emptyList());
     when(ledgerRepository.calculatePairwiseBalanceInGroup(anyLong(), anyLong(), anyLong()))
         .thenReturn(BigDecimal.ZERO);
 
-    UserSimplificationPreferenceService preferences =
-        mock(UserSimplificationPreferenceService.class);
     when(preferences.effectiveOptOutUserIds(anySet(), any()))
         .thenAnswer(inv -> new HashSet<>(inv.getArgument(0)));
     engine =
@@ -86,7 +90,8 @@ class FinancialLedgerEngineTest {
             userClient,
             new DebtProjectionEngine(preferences, ledgerRepository, debtNettingEngine),
             settingsService,
-            ledgerRepository);
+            ledgerRepository,
+            preferences);
   }
 
   @Nested
@@ -298,6 +303,12 @@ class FinancialLedgerEngineTest {
           .thenReturn(
               List.of(
                   userBalance(1L, "30.00"), userBalance(2L, "0.00"), userBalance(3L, "-30.00")));
+      when(ledgerRepository.calculatePairwiseTransfersInGroups(List.of(groupId)))
+          .thenReturn(
+              List.of(
+                  transfer(groupId, 1L, 2L, "10.00"),
+                  transfer(groupId, 1L, 3L, "20.00"),
+                  transfer(groupId, 2L, 3L, "10.00")));
       when(ledgerRepository.calculatePairwiseBalanceInGroup(1L, 2L, groupId))
           .thenReturn(new BigDecimal("10.00"));
       when(ledgerRepository.calculatePairwiseBalanceInGroup(1L, 3L, groupId))
@@ -376,6 +387,163 @@ class FinancialLedgerEngineTest {
       assertThat(result).isNotNull();
       assertThat(result.getNetBalance()).isEqualByComparingTo("10.00");
       assertThat(result.getGroupBalances()).hasSize(1);
+    }
+  }
+
+  @Nested
+  @DisplayName("computeSimplificationPlan")
+  class SimplificationPlanTests {
+
+    @Test
+    @DisplayName("computes simplification plan with transactions and opt-out metadata")
+    void computesSimplificationPlanSuccessfully() {
+      Long groupId = 10L;
+      when(groupRepository.existsById(groupId)).thenReturn(true);
+      Group group = Group.builder().id(groupId).name("Test Group").build();
+      GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
+      GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
+      when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1, m2));
+
+      when(ledgerRepository.calculateGroupBalances(groupId))
+          .thenReturn(List.of(userBalance(1L, "20.00"), userBalance(2L, "-20.00")));
+
+      UserResponse u1 = UserResponse.builder().id(1L).username("alice").build();
+      UserResponse u2 = UserResponse.builder().id(2L).username("bob").build();
+      when(userClient.getUsersByIds(any())).thenReturn(List.of(u1, u2));
+
+      SimplifiedDebtTransaction tx =
+          SimplifiedDebtTransaction.builder()
+              .fromUserId(2L)
+              .fromUsername("bob")
+              .toUserId(1L)
+              .toUsername("alice")
+              .amount(new BigDecimal("20.00"))
+              .status(TransactionStatus.PENDING)
+              .build();
+      DebtSimplificationPlan plan =
+          DebtSimplificationPlan.builder()
+              .groupId(groupId)
+              .totalDebtVolume(new BigDecimal("20.00"))
+              .originalTransactionCount(2)
+              .transactions(List.of(tx))
+              .build();
+      when(debtNettingEngine.simplifyDebts(
+              eq(groupId), anyMap(), anySet(), anyMap(), any(Integer.class)))
+          .thenReturn(plan);
+
+      var dto = engine.computeSimplificationPlan(groupId);
+
+      assertThat(dto).isNotNull();
+      assertThat(dto.getGroupId()).isEqualTo(groupId);
+      assertThat(dto.isSimplificationEnabled()).isTrue();
+      assertThat(dto.getTransactions()).hasSize(1);
+      assertThat(dto.getTransactions().get(0).getFromUsername()).isEqualTo("bob");
+      assertThat(dto.getTransactions().get(0).getToUsername()).isEqualTo("alice");
+    }
+
+    @Test
+    @DisplayName("returns empty plan when simplification is disabled")
+    void returnsEmptyPlanWhenDisabled() {
+      Long groupId = 10L;
+      when(groupRepository.existsById(groupId)).thenReturn(true);
+      when(settingsService.readSettings(groupId))
+          .thenReturn(
+              GroupSimplificationSettings.builder()
+                  .groupId(groupId)
+                  .simplificationEnabled(false)
+                  .build());
+
+      Group group = Group.builder().id(groupId).name("Test Group").build();
+      GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
+      when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1));
+
+      var dto = engine.computeSimplificationPlan(groupId);
+
+      assertThat(dto).isNotNull();
+      assertThat(dto.isSimplificationEnabled()).isFalse();
+      assertThat(dto.getTransactions()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("computes simplification plan with CROSS_GROUP scope across memberships")
+    void computesCrossGroupSimplificationPlan() {
+      Long groupId = 10L;
+      when(groupRepository.existsById(groupId)).thenReturn(true);
+      Group group10 = Group.builder().id(groupId).name("Group 10").build();
+      Group group20 = Group.builder().id(20L).name("Group 20").build();
+      GroupMember m1G10 = GroupMember.builder().userId(1L).group(group10).build();
+      GroupMember m2G10 = GroupMember.builder().userId(2L).group(group10).build();
+      GroupMember m1G20 = GroupMember.builder().userId(1L).group(group20).build();
+
+      when(settingsService.readSettings(groupId))
+          .thenReturn(
+              GroupSimplificationSettings.builder()
+                  .groupId(groupId)
+                  .simplificationEnabled(true)
+                  .simplificationScope(SimplificationScope.CROSS_GROUP)
+                  .optOutUserIds(new HashSet<>())
+                  .build());
+      when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1G10, m2G10));
+      when(groupMemberRepository.findByUserIdIn(List.of(1L, 2L)))
+          .thenReturn(List.of(m1G10, m2G10, m1G20));
+
+      when(userClient.getUsersByIds(anyList())).thenReturn(List.of());
+      DebtSimplificationPlan plan =
+          DebtSimplificationPlan.builder()
+              .groupId(groupId)
+              .status(PlanStatus.PROPOSED)
+              .transactions(List.of())
+              .optedOutUserIds(new HashSet<>())
+              .totalDebtVolume(BigDecimal.ZERO)
+              .build();
+      when(debtNettingEngine.simplifyDebts(
+              eq(groupId), anyMap(), anySet(), anyMap(), any(Integer.class)))
+          .thenReturn(plan);
+
+      var dto = engine.computeSimplificationPlan(groupId);
+
+      assertThat(dto).isNotNull();
+      assertThat(dto.getScope()).isEqualTo("CROSS_GROUP");
+      assertThat(dto.isSimplificationEnabled()).isTrue();
+    }
+
+    @Test
+    @DisplayName("computeSimplificationPlan honors effective account opt-out override")
+    void honorsAccountOptOutOverride() {
+      Long groupId = 10L;
+      when(groupRepository.existsById(groupId)).thenReturn(true);
+      Group group = Group.builder().id(groupId).name("Group 10").build();
+      GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
+      GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
+
+      when(settingsService.readSettings(groupId))
+          .thenReturn(
+              GroupSimplificationSettings.builder()
+                  .groupId(groupId)
+                  .simplificationEnabled(true)
+                  .simplificationScope(SimplificationScope.INTRA_GROUP)
+                  .optOutUserIds(new HashSet<>())
+                  .build());
+      when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1, m2));
+      when(preferences.effectiveOptOutUserIds(eq(Set.of()), eq(List.of(1L, 2L))))
+          .thenReturn(Set.of(2L));
+
+      DebtSimplificationPlan plan =
+          DebtSimplificationPlan.builder()
+              .groupId(groupId)
+              .status(PlanStatus.PROPOSED)
+              .transactions(List.of())
+              .optedOutUserIds(Set.of(2L))
+              .totalDebtVolume(BigDecimal.ZERO)
+              .build();
+      when(debtNettingEngine.simplifyDebts(
+              eq(groupId), anyMap(), eq(Set.of(2L)), anyMap(), any(Integer.class)))
+          .thenReturn(plan);
+
+      var dto = engine.computeSimplificationPlan(groupId);
+
+      assertThat(dto).isNotNull();
+      assertThat(dto.getOptedOutUserIds()).containsExactly(2L);
     }
   }
 
@@ -460,6 +628,31 @@ class FinancialLedgerEngineTest {
       @Override
       public BigDecimal getBalance() {
         return new BigDecimal(balance);
+      }
+    };
+  }
+
+  private static PairwiseDirectedAggregate transfer(
+      Long groupId, Long userA, Long userB, String amount) {
+    return new PairwiseDirectedAggregate() {
+      @Override
+      public Long getGroupId() {
+        return groupId;
+      }
+
+      @Override
+      public Long getUserA() {
+        return userA;
+      }
+
+      @Override
+      public Long getUserB() {
+        return userB;
+      }
+
+      @Override
+      public BigDecimal getAmount() {
+        return new BigDecimal(amount);
       }
     };
   }
