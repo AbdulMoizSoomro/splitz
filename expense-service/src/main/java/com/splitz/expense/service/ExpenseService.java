@@ -51,16 +51,7 @@ public class ExpenseService {
       throw new IllegalArgumentException("Payer must be a member of the group");
     }
 
-    Category category = null;
-    if (request.getCategoryId() != null) {
-      category =
-          categoryRepository
-              .findById(request.getCategoryId())
-              .orElseThrow(
-                  () ->
-                      new ResourceNotFoundException(
-                          "Category not found with id: " + request.getCategoryId()));
-    }
+    Category category = findCategory(request.getCategoryId());
 
     Expense expense =
         Expense.builder()
@@ -87,10 +78,7 @@ public class ExpenseService {
 
   @Transactional(readOnly = true)
   public ExpenseDTO getExpense(Long id, Long currentUserId) {
-    Expense expense =
-        expenseRepository
-            .findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+    Expense expense = findExpense(id);
 
     groupGovernance.assertIsMember(expense.getGroup().getId(), currentUserId);
 
@@ -133,10 +121,7 @@ public class ExpenseService {
 
   @Transactional
   public ExpenseDTO updateExpense(Long id, UpdateExpenseRequest request, Long currentUserId) {
-    Expense expense =
-        expenseRepository
-            .findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+    Expense expense = findExpense(id);
 
     checkAuthorization(expense, currentUserId);
 
@@ -149,13 +134,7 @@ public class ExpenseService {
     if (request.getCategoryId() != null
         && (expense.getCategory() == null
             || !request.getCategoryId().equals(expense.getCategory().getId()))) {
-      resolvedCategory =
-          categoryRepository
-              .findById(request.getCategoryId())
-              .orElseThrow(
-                  () ->
-                      new ResourceNotFoundException(
-                          "Category not found with id: " + request.getCategoryId()));
+      resolvedCategory = findCategory(request.getCategoryId());
     }
 
     Expense oldExpenseCopy =
@@ -172,15 +151,6 @@ public class ExpenseService {
             .receiptUrl(expense.getReceiptUrl())
             .build();
 
-    if (request.getDescription() != null) {
-      expense.setDescription(request.getDescription());
-    }
-    if (request.getAmount() != null) {
-      expense.setAmount(request.getAmount());
-    }
-    if (request.getCurrency() != null) {
-      expense.setCurrency(request.getCurrency());
-    }
     if (request.getPaidBy() != null && !request.getPaidBy().equals(expense.getPaidBy())) {
       if (!groupMemberRepository.existsByGroupIdAndUserId(
           expense.getGroup().getId(), request.getPaidBy())) {
@@ -191,15 +161,7 @@ public class ExpenseService {
     if (resolvedCategory != null) {
       expense.setCategory(resolvedCategory);
     }
-    if (request.getExpenseDate() != null) {
-      expense.setExpenseDate(request.getExpenseDate());
-    }
-    if (request.getNotes() != null) {
-      expense.setNotes(request.getNotes());
-    }
-    if (request.getReceiptUrl() != null) {
-      expense.setReceiptUrl(request.getReceiptUrl());
-    }
+    expenseMapper.updateDetails(request, expense);
 
     expenseSplitEngine.reconcileSplits(
         expense, splitChange, request.getSplits(), request.getSplitType());
@@ -215,15 +177,27 @@ public class ExpenseService {
 
   @Transactional
   public void deleteExpense(Long id, Long currentUserId) {
-    Expense expense =
-        expenseRepository
-            .findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+    Expense expense = findExpense(id);
 
     checkAuthorization(expense, currentUserId);
 
     expenseActivityLogEngine.recordDeleted(expense, currentUserId);
     expenseRepository.delete(expense);
+  }
+
+  private Expense findExpense(Long id) {
+    return expenseRepository
+        .findById(id)
+        .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+  }
+
+  private Category findCategory(Long id) {
+    if (id == null) {
+      return null;
+    }
+    return categoryRepository
+        .findById(id)
+        .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));
   }
 
   private void checkAuthorization(Expense expense, Long currentUserId) {
