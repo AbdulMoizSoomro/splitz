@@ -118,8 +118,8 @@ splitz/
 | `expense-service` | 8081 | Groups, membership, expenses, payments, balances, debt simplification |
 
 They are separate databases with separate schemas. Cross-service consistency is maintained by
-publishing domain events through a transactional outbox to RabbitMQ, which `expense-service` consumes
-to replicate the user and friendship data it needs.
+publishing domain events through a transactional outbox to RabbitMQ. `expense-service` consumes user
+events to maintain local profiles and fetches friendships directly from `user-service`.
 
 ---
 
@@ -352,8 +352,8 @@ See `docker-compose.yml` for the integrated values.
 ```
 
 Each service owns its data exclusively. `user-service` publishes domain events through a transactional
-outbox; `expense-service` consumes them to maintain replicated user and friendship tables, which keeps
-its reads local without weakening service boundaries.
+outbox; `expense-service` consumes user events to maintain local user profiles. Friendship queries
+read from `user-service` through the HTTP client.
 
 ---
 
