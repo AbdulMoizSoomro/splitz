@@ -146,6 +146,37 @@ cd splitz
 docker compose up -d --build
 ```
 
+Subsequent starts need only `docker compose up -d`. The `demo-seed` initializer
+waits for both APIs and applies a local demo data migration before the frontend starts.
+It works with new or existing database volumes, resumes interrupted setup, and skips
+a completed migration so restarting does not duplicate data or undo your edits.
+
+| Demo login | Password | Connection |
+|------------|----------|------------|
+| `yourusername1` | `Password123!` | Owns **Splitz Demo**, confirmed friend of user 2 |
+| `yourusername2` | `Password123!` | Confirmed friend of user 1 |
+| `yourusername3` | `Password123!` | Temp Friend of user 1 while their shared debt remains |
+
+All three belong to **three groups**. **Splitz Demo** has six expenses covering `EQUAL`, `EXACT`,
+`PERCENTAGE`, `SHARES`, `ADJUSTMENT`, and cent rounding, with different payers and
+categories. **Weekend Trip** has shared accommodation with simplification disabled.
+**Settled Picnic** has lunch and two completed payments, leaving every member settled.
+Payments include a completed group payment, a group payment awaiting
+confirmation, and a direct payment awaiting confirmation. `PENDING` payments require
+an administrator recording another person's payment; the demo accounts are ordinary
+users. Simplification starts enabled, so you can try the group and account opt-outs.
+
+Demo accounts are created through the registration API with hashed passwords and
+normal replication events. Existing accounts must already accept the demo password;
+the initializer never resets credentials. Completion is recorded in the demo group's
+description (`Splitz Compose demo data v2: complete`); retain it to preserve the
+migration's completion marker, even if you rename the group. This seed runs only in
+Compose, not in the production application migrations.
+
+To inspect startup or seed failures, run `docker compose logs demo-seed`. After fixing
+the cause, run `docker compose up -d` again. You can explicitly rerun the initializer
+with `docker compose run --rm demo-seed`; completed data is left unchanged.
+
 | Service | URL |
 |---------|-----|
 | Frontend | http://localhost:5173 |
