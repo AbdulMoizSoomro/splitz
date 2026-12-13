@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -55,6 +56,17 @@ public class GlobalExceptionHandler {
     problem.setTitle("Friendship Error");
     problem.setDetail(ex.getMessage());
     problem.setType(create("https://example.com/errors/friendship-error"));
+    problem.setInstance(create(request.getRequestURI()));
+    return problem;
+  }
+
+  @ExceptionHandler(AuthenticationException.class)
+  public ProblemDetail handleAuthenticationException(
+      AuthenticationException ex, HttpServletRequest request) {
+    ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
+    problem.setTitle("Authentication Failed");
+    problem.setDetail(ex.getMessage());
+    problem.setType(create("https://example.com/errors/authentication-failed"));
     problem.setInstance(create(request.getRequestURI()));
     return problem;
   }

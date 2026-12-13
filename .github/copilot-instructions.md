@@ -40,6 +40,7 @@ Read the relevant ADR before touching these areas:
 | [0001](../docs/adr/0001-shared-security-authorizer.md) | Shared stateless authorization across services |
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
+| [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
 
 ---
 
@@ -82,9 +83,20 @@ what keeps the audit trail intact.
 
 ### Authentication
 
-1. `POST /authenticate` with `{ username, password }`
-2. Receive a JWT; send `Authorization: Bearer <token>` on subsequent requests
-3. `JwtRequestFilter` (in `common-security`) validates and populates the `SecurityContext`
+1. `POST /authenticate` with `{ username, password }`. Returns 204 and sets the JWT in the
+   `HttpOnly`, `Secure`, `SameSite=Strict` `splitz_token` cookie; 401 on bad credentials. The token
+   is never in a response body.
+2. Browsers send the cookie automatically. Non-browser clients may send
+   `Authorization: Bearer <token>` instead; the header wins when both are present.
+3. `JwtRequestFilter` (in `common-security`) validates the token and populates the
+   `SecurityContext`, keeping the raw token as credentials for service-to-service forwarding.
+4. `POST /logout` expires the cookie. Script cannot delete an `HttpOnly` cookie, so the frontend
+   must call it.
+
+**CSRF:** Spring's CSRF tokens are disabled on purpose. A state-changing request authenticated by
+the cookie must send `X-Requested-With: XMLHttpRequest`, or `JwtRequestFilter` rejects it with 403.
+Bearer requests are exempt. Both frontend axios instances send the header. Never store the token in
+`localStorage`, never return it in a body, and never allow a wildcard CORS origin. See ADR 0005.
 
 Stateless only — no sessions, no server-side token store.
 
@@ -154,6 +166,7 @@ replicated user or friendship data needs the integrated stack.
 | `POSTGRES_URL` · `POSTGRES_USER` · `POSTGRES_PASSWORD` | Both services | — |
 | `SPRING_RABBITMQ_HOST` · `SPRING_RABBITMQ_PORT` | Both services | — |
 | `CORS_ALLOWED_ORIGINS` | Both services | `http://localhost` |
+| `AUTH_COOKIE_SECURE` | `user-service` | `true`; `false` only for a plain-HTTP origin whose browser refuses `Secure` cookies |
 | `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend | `/api/user`, `/api/expense` |
 
 Each service has `application.properties`, `application-dev.properties` (H2) and
@@ -267,9 +280,8 @@ Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything e
   *amounts* round-trip correctly via `splits[].shareAmount`. This is a read-path gap, not a storage
   problem — the data is persisted. Tracked in
   [#77](https://github.com/AbdulMoizSoomro/splitz/issues/77).
-- **JWTs live in browser storage.** The token is persisted to `localStorage`, so any script on the
-  page can read it. `HttpOnly` cookies are documented but not implemented —
-  [#78](https://github.com/AbdulMoizSoomro/splitz/issues/78).
+- **Logout does not revoke a token.** JWTs are stateless: logout deletes the cookie from the
+  browser, but a token copied before logout stays valid until it expires (ADR 0005).
 
 ---
 

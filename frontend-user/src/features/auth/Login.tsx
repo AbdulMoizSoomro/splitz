@@ -17,8 +17,8 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import api, { isAxiosError } from "../../lib/axios";
-import { useAuthStore } from "../../store/authStore";
+import { isAxiosError } from "../../lib/axios";
+import { authService } from "./authService";
 
 const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
   const [username, setUsername] = useState("");
@@ -27,7 +27,6 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
   const [error, setError] = useState("");
-  const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useNavigate();
 
   const validate = () => {
@@ -47,14 +46,7 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
     setIsLoading(true);
 
     try {
-      const response = await api.post("/authenticate", { username, password });
-      const { token } = response.data;
-
-      setAuth(token, null);
-
-      const userResponse = await api.get("/users/me");
-      setAuth(token, userResponse.data);
-
+      await authService.login(username, password);
       navigate("/");
     } catch (err) {
       let message = "Failed to login. Please check your credentials.";

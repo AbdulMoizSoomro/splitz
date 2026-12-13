@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.splitz.security.AuthCookie;
 import com.splitz.user.dto.UserDTO;
 import com.splitz.user.model.Role;
 import com.splitz.user.model.User;
 import com.splitz.user.repository.RoleRepository;
 import com.splitz.user.repository.UserRepository;
 import com.splitz.user.security.AuthController.JwtRequest;
-import com.splitz.user.security.AuthController.JwtResponse;
+import java.net.HttpCookie;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -24,12 +25,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -102,28 +105,33 @@ class UserControllerIntegrationTest {
     userRepository.save(adminUser);
   }
 
-  /** Helper method to authenticate and get JWT token */
+  /**
+   * Helper method to authenticate and get the JWT. Login returns it only in the HttpOnly cookie;
+   * these tests then send it as a bearer token, which keeps that fallback covered.
+   */
   private String authenticateAndGetToken(String username, String password) {
     JwtRequest authRequest = new JwtRequest(username, password);
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_JSON);
     HttpEntity<JwtRequest> request = new HttpEntity<>(authRequest, headers);
 
-    ResponseEntity<JwtResponse> authResponse =
-        restTemplate.postForEntity(baseUrl + "/authenticate", request, JwtResponse.class);
+    ResponseEntity<String> authResponse =
+        restTemplate.postForEntity(baseUrl + "/authenticate", request, String.class);
 
-    if (authResponse.getStatusCode() != HttpStatus.OK) {
-      System.err.println(
-          "Authentication failed for user: "
-              + username
-              + ", Status: "
-              + authResponse.getStatusCode());
-    }
-    assertThat(authResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(authResponse.getBody()).isNotNull();
-    assertThat(authResponse.getBody().token()).isNotBlank();
+    assertThat(authResponse.getStatusCode())
+        .as("authentication status for " + username)
+        .isEqualTo(HttpStatus.NO_CONTENT);
+    return tokenFromCookie(authResponse);
+  }
 
-    return authResponse.getBody().token();
+  /** The JWT carried by the response's auth cookie. */
+  private static String tokenFromCookie(ResponseEntity<?> response) {
+    String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+    assertThat(setCookie).isNotNull();
+    HttpCookie cookie = HttpCookie.parse(setCookie).get(0);
+    assertThat(cookie.getName()).isEqualTo(AuthCookie.NAME);
+    assertThat(cookie.getValue()).isNotBlank();
+    return cookie.getValue();
   }
 
   /** Helper method to create HTTP headers with JWT token */
@@ -152,35 +160,41 @@ class UserControllerIntegrationTest {
 
   @Test
   @Order(1)
-  @DisplayName("Should authenticate user and return JWT token")
+  @DisplayName("Should authenticate user and set the JWT in a cookie, not the body")
   void testAuthentication_Success() {
     // Arrange
     JwtRequest authRequest = new JwtRequest("testuser", "password123");
 
     // Act
-    ResponseEntity<JwtResponse> response =
-        restTemplate.postForEntity(baseUrl + "/authenticate", authRequest, JwtResponse.class);
+    ResponseEntity<String> response =
+        restTemplate.postForEntity(baseUrl + "/authenticate", authRequest, String.class);
 
     // Assert
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).isNotNull();
-    assertThat(response.getBody().token()).isNotBlank();
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(response.getBody()).isNull();
+    assertThat(tokenFromCookie(response)).isNotBlank();
   }
 
   @Test
   @Order(2)
-  @DisplayName("Should return error when authentication fails with invalid credentials")
+  @DisplayName("Should return 401 when authentication fails with invalid credentials")
   void testAuthentication_InvalidCredentials() {
     // Arrange
     JwtRequest authRequest = new JwtRequest("testuser", "wrongpassword");
 
+    // The default JDK HttpURLConnection client cannot read a 401 answer to a streamed POST body,
+    // so this request goes through java.net.http.HttpClient instead.
+    TestRestTemplate client =
+        new TestRestTemplate(
+            new RestTemplateBuilder().requestFactory(() -> new JdkClientHttpRequestFactory()));
+
     // Act
     ResponseEntity<String> response =
-        restTemplate.postForEntity(baseUrl + "/authenticate", authRequest, String.class);
+        client.postForEntity(baseUrl + "/authenticate", authRequest, String.class);
 
-    // Assert - Controller returns 500 for auth failures
-    assertThat(response.getStatusCode())
-        .isIn(HttpStatus.INTERNAL_SERVER_ERROR, HttpStatus.FORBIDDEN);
+    // Assert
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
   }
 
   // ======================== CREATE USER TESTS ========================
@@ -704,12 +718,11 @@ class UserControllerIntegrationTest {
     HttpEntity<JwtRequest> request = new HttpEntity<>(authRequest, headers);
 
     // Act
-    ResponseEntity<JwtResponse> response =
-        restTemplate.postForEntity(baseUrl + "/authenticate", request, JwtResponse.class);
+    ResponseEntity<String> response =
+        restTemplate.postForEntity(baseUrl + "/authenticate", request, String.class);
 
     // Assert
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).isNotNull();
-    assertThat(response.getBody().token()).isNotBlank();
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    assertThat(tokenFromCookie(response)).isNotBlank();
   }
 }

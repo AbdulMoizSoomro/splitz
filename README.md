@@ -26,7 +26,8 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 ## 🚀 Features
 
 ### Identity & social graph
-- Registration and JWT authentication (BCrypt hashing, stateless bearer tokens)
+- Registration and JWT authentication (BCrypt hashing, stateless tokens held in an `HttpOnly`
+  cookie that page scripts cannot read; see [ADR 0005](./docs/adr/0005-httponly-cookie-auth-and-csrf.md))
 - Roles (`ADMIN`, `USER`) with method-level security
 - User search by username, email or name, plus bulk lookup
 - Friend requests: send, accept, reject, cancel; remove friend
@@ -220,13 +221,22 @@ Four jobs, in dependency order:
 
 Base URLs: `http://localhost:8080` (user) · `http://localhost:8081` (expense).
 
-All endpoints except registration and login require `Authorization: Bearer <token>`.
+All endpoints except registration, login and logout require authentication. Login sets the JWT in
+the `HttpOnly` `splitz_token` cookie and returns no body. Browsers send that cookie automatically.
+Other clients can read the token from the `Set-Cookie` header and send it as
+`Authorization: Bearer <token>` instead.
+
+Any `POST`, `PUT` or `DELETE` authenticated by the cookie must also send
+`X-Requested-With: XMLHttpRequest`, or it is rejected with 403. This is the CSRF defence, together
+with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token are exempt. See
+[ADR 0005](./docs/adr/0005-httponly-cookie-auth-and-csrf.md).
 
 ### Authentication & users — `user-service`
 
 | Method | Endpoint | Auth |
 |--------|----------|------|
-| POST | `/authenticate` | Public |
+| POST | `/authenticate` | Public; sets the `splitz_token` cookie, 401 on bad credentials |
+| POST | `/logout` | Public; expires the `splitz_token` cookie |
 | POST | `/users` | Public |
 | GET | `/users/me` | Self |
 | GET | `/users/{id}` | Authenticated |
@@ -306,10 +316,11 @@ curl -X POST http://localhost:8080/users \
   -d '{"username":"john_doe","email":"john@example.com",
        "password":"securePassword123","firstName":"John","lastName":"Doe"}'
 
-# Login
-TOKEN=$(curl -s -X POST http://localhost:8080/authenticate \
+# Login. The token comes back only in the Set-Cookie header.
+TOKEN=$(curl -s -o /dev/null -D - -X POST http://localhost:8080/authenticate \
   -H "Content-Type: application/json" \
-  -d '{"username":"john_doe","password":"securePassword123"}' | jq -r .token)
+  -d '{"username":"john_doe","password":"securePassword123"}' \
+  | sed -n 's/^[Ss]et-[Cc]ookie: splitz_token=\([^;]*\).*/\1/p')
 
 # Authenticated request
 curl http://localhost:8080/users/me -H "Authorization: Bearer $TOKEN"
@@ -326,6 +337,7 @@ curl http://localhost:8080/users/me -H "Authorization: Bearer $TOKEN"
 | `POSTGRES_USER` · `POSTGRES_PASSWORD` | Both services | — |
 | `SPRING_RABBITMQ_HOST` · `SPRING_RABBITMQ_PORT` | Both services | — |
 | `CORS_ALLOWED_ORIGINS` | Both services | `http://localhost` |
+| `AUTH_COOKIE_SECURE` | `user-service` | `true` (keep it; `false` only for a plain-HTTP origin whose browser refuses `Secure` cookies) |
 | `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend | `/api/user`, `/api/expense` |
 
 See `docker-compose.yml` for the integrated values.
@@ -359,10 +371,9 @@ its reads local without weakening service boundaries.
 
 ## ⚠️ Known issues
 
-- **JWTs are held in browser storage.** The token is persisted to `localStorage`, so it is readable by
-  any script running on the page. Moving to `HttpOnly` cookies is documented but not implemented — see
-  [#78](https://github.com/AbdulMoizSoomro/splitz/issues/78) and
-  [`docs/future-improvements/secure-auth-implementation.md`](./docs/future-improvements/secure-auth-implementation.md).
+- **Logout does not revoke a token.** JWTs are stateless. Logout deletes the cookie from the browser,
+  but a token copied before logout stays valid until it expires (24 hours by default). See
+  [ADR 0005](./docs/adr/0005-httponly-cookie-auth-and-csrf.md).
 
 ---
 

@@ -1,7 +1,8 @@
 import * as React from "react"
 import { Link, useLocation } from "react-router-dom"
 import { Home, Users, UsersRound, Activity, Settings, LogOut } from "lucide-react"
-import { useAuthStore } from "../store/authStore"
+import { toast } from "sonner"
+import { authService } from "../features/auth/authService"
 
 import {
   Sidebar,
@@ -51,7 +52,14 @@ const navItems = [
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const location = useLocation()
-  const { logout } = useAuthStore()
+
+  const handleLogout = async () => {
+    try {
+      await authService.logout()
+    } catch {
+      toast.error("Could not log out. Check your connection and try again.")
+    }
+  }
 
   return (
     <Sidebar {...props}>
@@ -86,7 +94,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
-                onClick={() => logout()}
+                onClick={() => void handleLogout()}
                 className="text-red-500 hover:text-red-600 hover:bg-red-50"
               >
                 <LogOut className="w-5 h-5 mr-2" />

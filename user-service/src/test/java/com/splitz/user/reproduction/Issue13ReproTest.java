@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.splitz.security.AuthCookie;
 import com.splitz.user.security.AuthController;
+import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,15 +55,15 @@ public class Issue13ReproTest {
                 post("/authenticate")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(authRequest)))
-            .andExpect(status().isOk())
+            .andExpect(status().isNoContent())
             .andReturn();
 
-    String responseJson = authResult.getResponse().getContentAsString();
-    String token = objectMapper.readTree(responseJson).get("token").asText();
+    // The JWT arrives in the HttpOnly auth cookie rather than the body
+    Cookie authCookie = authResult.getResponse().getCookie(AuthCookie.NAME);
 
-    // 3. Call /users/me
+    // 3. Call /users/me with the cookie, as the browser does
     mockMvc
-        .perform(get("/users/me").header("Authorization", "Bearer " + token))
+        .perform(get("/users/me").cookie(authCookie))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.username").value("user_" + unique));
   }

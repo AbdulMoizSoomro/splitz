@@ -1,9 +1,9 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import Login from "./features/auth/Login";
 import Register from "./features/auth/Register";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import { RouteFallback } from "./components/layout/RouteFallback";
 import { Toaster } from "@/components/ui/sonner";
 
 /**
@@ -21,20 +21,6 @@ const FriendsPage = lazy(() => import("./features/users/FriendsPage"));
 const FriendDetailPage = lazy(() => import("./features/users/FriendDetailPage"));
 const ActivityPage = lazy(() => import("./features/activity/ActivityPage"));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
-
-function RouteFallback() {
-  return (
-    <div
-      className="flex flex-col items-center justify-center min-h-screen gap-3"
-      data-testid="route-loader"
-      role="status"
-      aria-live="polite"
-    >
-      <Loader2 className="animate-spin text-blue-600" size={32} />
-      <p className="text-sm text-muted-foreground">Loading...</p>
-    </div>
-  );
-}
 
 function App() {
   return (
