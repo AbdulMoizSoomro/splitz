@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class ReplicatedUserClient implements UserClient {
 
   private final ReplicatedUserRepository replicatedUserRepository;
-  private final WebClientUserClient fallbackUserClient;
+  private final RestClientUserClient fallbackUserClient;
 
   @Override
   public Optional<UserResponse> getUserById(Long id) {
@@ -33,7 +33,7 @@ public class ReplicatedUserClient implements UserClient {
       return Optional.of(toUserResponse(local.get()));
     }
 
-    log.info("Cache miss in replicated_users for id: {}, delegating to WebClientUserClient", id);
+    log.info("Cache miss in replicated_users for id: {}, delegating to RestClientUserClient", id);
     Optional<UserResponse> remote = fallbackUserClient.getUserById(id);
     remote.ifPresent(this::saveLocalReplica);
 
