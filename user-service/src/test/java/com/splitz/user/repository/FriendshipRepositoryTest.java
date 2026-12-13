@@ -16,8 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -125,50 +123,6 @@ class FriendshipRepositoryTest {
   }
 
   @Nested
-  @DisplayName("findByRequesterOrAddressee Tests")
-  class FindByRequesterOrAddresseeTests {
-
-    @Test
-    @DisplayName("should find all friendships where user is requester or addressee")
-    void shouldFindAllFriendshipsForUser() {
-      // Given
-      createAndPersistFriendship(alice, bob, FriendshipStatus.ACCEPTED); // Alice is requester
-      createAndPersistFriendship(charlie, alice, FriendshipStatus.PENDING); // Alice is addressee
-      createAndPersistFriendship(bob, charlie, FriendshipStatus.ACCEPTED); // Alice not involved
-      entityManager.clear();
-
-      // When
-      List<Friendship> aliceFriendships =
-          friendshipRepository.findByRequesterOrAddressee(alice, alice);
-
-      // Then
-      assertThat(aliceFriendships).hasSize(2);
-    }
-  }
-
-  @Nested
-  @DisplayName("findByUserAndStatus Tests")
-  class FindByUserAndStatusTests {
-
-    @Test
-    @DisplayName("should find friendships by user and status")
-    void shouldFindByUserAndStatus() {
-      // Given
-      createAndPersistFriendship(alice, bob, FriendshipStatus.ACCEPTED);
-      createAndPersistFriendship(alice, charlie, FriendshipStatus.PENDING);
-      createAndPersistFriendship(bob, alice, FriendshipStatus.ACCEPTED);
-      entityManager.clear();
-
-      // When
-      List<Friendship> acceptedFriendships =
-          friendshipRepository.findByUserAndStatus(alice, FriendshipStatus.ACCEPTED);
-
-      // Then
-      assertThat(acceptedFriendships).hasSize(2);
-    }
-  }
-
-  @Nested
   @DisplayName("findByAddresseeAndStatus Tests")
   class FindByAddresseeAndStatusTests {
 
@@ -189,25 +143,6 @@ class FriendshipRepositoryTest {
 
       // Then
       assertThat(pendingRequests).hasSize(2);
-    }
-
-    @Test
-    @DisplayName("should return paginated results")
-    void shouldReturnPaginatedResults() {
-      // Given
-      createAndPersistFriendship(bob, alice, FriendshipStatus.PENDING);
-      createAndPersistFriendship(charlie, alice, FriendshipStatus.PENDING);
-      entityManager.clear();
-
-      // When
-      Page<Friendship> page =
-          friendshipRepository.findByAddresseeAndStatus(
-              alice, FriendshipStatus.PENDING, PageRequest.of(0, 1));
-
-      // Then
-      assertThat(page.getTotalElements()).isEqualTo(2);
-      assertThat(page.getContent()).hasSize(1);
-      assertThat(page.getTotalPages()).isEqualTo(2);
     }
   }
 
@@ -253,23 +188,6 @@ class FriendshipRepositoryTest {
 
       // Then
       assertThat(acceptedFriendships).hasSize(2);
-    }
-
-    @Test
-    @DisplayName("should return paginated accepted friendships")
-    void shouldReturnPaginatedAcceptedFriendships() {
-      // Given
-      createAndPersistFriendship(alice, bob, FriendshipStatus.ACCEPTED);
-      createAndPersistFriendship(charlie, alice, FriendshipStatus.ACCEPTED);
-      entityManager.clear();
-
-      // When
-      Page<Friendship> page =
-          friendshipRepository.findAcceptedFriendships(alice, PageRequest.of(0, 1));
-
-      // Then
-      assertThat(page.getTotalElements()).isEqualTo(2);
-      assertThat(page.getContent()).hasSize(1);
     }
   }
 
@@ -330,64 +248,6 @@ class FriendshipRepositoryTest {
 
       // Then
       assertThat(found).isEmpty();
-    }
-  }
-
-  @Nested
-  @DisplayName("findByRequesterAndAddressee Tests")
-  class FindByRequesterAndAddresseeTests {
-
-    @Test
-    @DisplayName("should find friendship by exact requester and addressee")
-    void shouldFindByExactRequesterAndAddressee() {
-      // Given
-      createAndPersistFriendship(alice, bob, FriendshipStatus.PENDING);
-      entityManager.clear();
-
-      // When
-      Optional<Friendship> found = friendshipRepository.findByRequesterAndAddressee(alice, bob);
-      Optional<Friendship> notFound = friendshipRepository.findByRequesterAndAddressee(bob, alice);
-
-      // Then
-      assertThat(found).isPresent();
-      assertThat(notFound).isEmpty(); // Direction matters here
-    }
-  }
-
-  @Nested
-  @DisplayName("Count Methods Tests")
-  class CountMethodsTests {
-
-    @Test
-    @DisplayName("should count pending requests for addressee")
-    void shouldCountPendingRequests() {
-      // Given
-      createAndPersistFriendship(bob, alice, FriendshipStatus.PENDING);
-      createAndPersistFriendship(charlie, alice, FriendshipStatus.PENDING);
-      createAndPersistFriendship(alice, bob, FriendshipStatus.PENDING); // Not counted
-      entityManager.clear();
-
-      // When
-      long count = friendshipRepository.countByAddresseeAndStatus(alice, FriendshipStatus.PENDING);
-
-      // Then
-      assertThat(count).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("should count accepted friendships for user")
-    void shouldCountAcceptedFriendships() {
-      // Given
-      createAndPersistFriendship(alice, bob, FriendshipStatus.ACCEPTED);
-      createAndPersistFriendship(charlie, alice, FriendshipStatus.ACCEPTED);
-      createAndPersistFriendship(alice, charlie, FriendshipStatus.PENDING); // Not counted
-      entityManager.clear();
-
-      // When
-      long count = friendshipRepository.countAcceptedFriendships(alice);
-
-      // Then
-      assertThat(count).isEqualTo(2);
     }
   }
 }

@@ -2,7 +2,6 @@ package com.splitz.user.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -21,8 +20,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
     problem.setTitle("User Already Exists");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/user-already-exists"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/user-already-exists"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -32,8 +31,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
     problem.setTitle("Resource Not Found");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/resource-not-found"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/resource-not-found"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -43,8 +42,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
     problem.setTitle("User Not Found");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/user-not-found"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/user-not-found"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -54,8 +53,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
     problem.setTitle("Friendship Error");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/friendship-error"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/friendship-error"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -65,8 +64,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
     problem.setTitle("Access Denied");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/access-denied"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/access-denied"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -80,8 +79,8 @@ public class GlobalExceptionHandler {
             .map(error -> error.getField() + ": " + error.getDefaultMessage())
             .collect(Collectors.joining(", "));
     problem.setDetail(detail);
-    problem.setType(create("https://example.com/errors/validation-error"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/validation-error"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -91,8 +90,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
     problem.setTitle("Invalid Pagination Parameters");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/invalid-pagination"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/invalid-pagination"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
@@ -101,17 +100,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
     problem.setTitle("Internal Server Error");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/internal-server-error"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/internal-server-error"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
-  }
-
-  @org.springframework.lang.NonNull
-  public static URI create(String str) {
-    try {
-      return new URI(str);
-    } catch (URISyntaxException var2) {
-      throw new IllegalArgumentException(var2.getMessage(), var2);
-    }
   }
 }

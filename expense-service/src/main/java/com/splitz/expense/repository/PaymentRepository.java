@@ -28,14 +28,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
   long countByGroupId(Long groupId);
 
-  List<Payment> findByGroupIdAndStatusIn(Long groupId, Collection<SettlementStatus> statuses);
-
-  @Query(
-      "SELECT p FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.DIRECT "
-          + "AND ((p.payerId = :userId1 AND p.payeeId = :userId2) OR (p.payerId = :userId2 AND p.payeeId = :userId1))")
-  List<Payment> findDirectBetweenUsers(
-      @Param("userId1") Long userId1, @Param("userId2") Long userId2);
-
   @Query(
       "SELECT p.payerId AS userId, p.groupId AS groupId, SUM(p.amount) AS total "
           + "FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.GROUP "
@@ -55,15 +47,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
       @Param("userIds") Collection<Long> userIds,
       @Param("groupIds") Collection<Long> groupIds,
       @Param("statuses") Collection<SettlementStatus> statuses);
-
-  @Query(
-      "SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.GROUP "
-          + "AND p.groupId = :groupId AND p.payerId = :payerId AND p.payeeId = :payeeId AND p.status = :status")
-  BigDecimal calculateTotalSettledBetweenUsersInGroup(
-      @Param("payerId") Long payerId,
-      @Param("payeeId") Long payeeId,
-      @Param("groupId") Long groupId,
-      @Param("status") SettlementStatus status);
 
   @Query(
       "SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.DIRECT "

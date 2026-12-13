@@ -41,11 +41,4 @@ public class RoleService {
     Role savedRole = roleRepository.save(newRole);
     return roleMapper.toDTO(savedRole);
   }
-
-  public void deleteRole(long id) {
-    if (!roleRepository.existsById(id)) {
-      throw new IllegalArgumentException("Role with ID '" + id + "' not found.");
-    }
-    roleRepository.deleteById(id);
-  }
 }

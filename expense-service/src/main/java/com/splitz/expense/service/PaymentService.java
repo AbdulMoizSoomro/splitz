@@ -91,25 +91,6 @@ public class PaymentService {
   }
 
   @Transactional
-  public Payment createPayment(
-      Long payerId,
-      Long payeeId,
-      BigDecimal amount,
-      Long groupId,
-      List<CreateSettlementRequest.Allocation> explicitAllocations) {
-    if (groupId != null) {
-      return createGroupPayment(groupId, payerId, payeeId, amount, null);
-    }
-    if (explicitAllocations != null && !explicitAllocations.isEmpty()) {
-      Long firstGroupId = explicitAllocations.get(0).getGroupId();
-      if (firstGroupId != null) {
-        return createGroupPayment(firstGroupId, payerId, payeeId, amount, null);
-      }
-    }
-    return createDirectPayment(payerId, payeeId, amount, null);
-  }
-
-  @Transactional
   public Payment markAsPaid(Long paymentId) {
     Payment payment =
         paymentRepository
@@ -162,16 +143,6 @@ public class PaymentService {
       throw new UnauthorizedException("You are not authorized to view these payments");
     }
     return paymentRepository.findBetweenUsers(userId1, userId2);
-  }
-
-  @Transactional(readOnly = true)
-  public List<Payment> getDirectPaymentsBetweenUsers(Long userId1, Long userId2) {
-    Long currentUserId = splitzAuthorizer.getCurrentUserId();
-    if (!paymentLifecycle.canViewBetween(
-        currentUserId, userId1, userId2, splitzAuthorizer.isAdmin())) {
-      throw new UnauthorizedException("You are not authorized to view these payments");
-    }
-    return paymentRepository.findDirectBetweenUsers(userId1, userId2);
   }
 
   @Transactional(readOnly = true)
