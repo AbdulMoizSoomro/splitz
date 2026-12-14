@@ -11,6 +11,7 @@ import { RouteFallback } from "../layout/RouteFallback";
  */
 const ProtectedRoute = () => {
   const status = useAuthStore((state) => state.status);
+  const userId = useAuthStore((state) => state.user?.id);
 
   useEffect(() => {
     if (status === "unknown") {
@@ -26,7 +27,10 @@ const ProtectedRoute = () => {
     return <Navigate to="/login" replace />;
   }
 
-  return <Outlet />;
+  // When another tab signs a different user in, this tab's pages are still mounted, and a page
+  // keeps showing what it last read even after the cache is cleared. Keying on the user remounts
+  // them, so nothing rendered for the previous user stays on screen.
+  return <Outlet key={userId} />;
 };
 
 export default ProtectedRoute;
