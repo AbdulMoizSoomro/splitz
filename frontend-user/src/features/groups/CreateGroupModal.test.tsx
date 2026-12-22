@@ -34,8 +34,8 @@ describe("CreateGroupModal", () => {
     vi.clearAllMocks();
     queryClient.clear();
     useAuthStore.setState({
+      status: "authenticated",
       user: { id: "1", username: "testuser", email: "test@example.com" },
-      token: "fake-token",
     });
   });
 

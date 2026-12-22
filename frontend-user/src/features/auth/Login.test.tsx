@@ -20,7 +20,8 @@ describe("Login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useNavigate).mockReturnValue(mockNavigate);
-    useAuthStore.getState().logout();
+    useAuthStore.setState({ status: "unknown", user: null });
+    localStorage.clear();
   });
 
   it("renders login form", () => {
@@ -35,11 +36,8 @@ describe("Login", () => {
   });
 
   it("handles successful login", async () => {
-    const mockAuthResponse = {
-      data: {
-        token: "fake-jwt-token",
-      },
-    };
+    // The JWT arrives in an HttpOnly cookie the page cannot see; the body is empty.
+    const mockAuthResponse = { status: 204, data: "" };
     const mockUserResponse = {
       data: { id: "1", username: "testuser", email: "test@example.com" },
     };
@@ -66,10 +64,12 @@ describe("Login", () => {
         password: "password123",
       });
       expect(api.get).toHaveBeenCalledWith("/users/me");
-      expect(useAuthStore.getState().token).toBe("fake-jwt-token");
+      expect(useAuthStore.getState().status).toBe("authenticated");
       expect(useAuthStore.getState().user?.username).toBe("testuser");
       expect(mockNavigate).toHaveBeenCalledWith("/");
     });
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
   });
 
   it("displays error message on failed login", async () => {
@@ -94,6 +94,8 @@ describe("Login", () => {
     await waitFor(() => {
       expect(screen.getByText(/failed to login/i)).toBeInTheDocument();
     });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).not.toBe("authenticated");
   });
 
   it("shows validation errors for empty fields", async () => {

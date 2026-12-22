@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.splitz.security.AuthCookie;
 import com.splitz.user.model.Role;
 import com.splitz.user.model.User;
 import com.splitz.user.repository.FriendshipRepository;
 import com.splitz.user.repository.RoleRepository;
 import com.splitz.user.repository.UserRepository;
 import com.splitz.user.security.AuthController.JwtRequest;
-import com.splitz.user.security.AuthController.JwtResponse;
+import java.net.HttpCookie;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,14 +97,16 @@ class FriendshipIntegrationTest {
     headers.setContentType(MediaType.APPLICATION_JSON);
     HttpEntity<JwtRequest> request = new HttpEntity<>(authRequest, headers);
 
-    ResponseEntity<JwtResponse> authResponse =
-        restTemplate.postForEntity(baseUrl + "/authenticate", request, JwtResponse.class);
+    ResponseEntity<String> authResponse =
+        restTemplate.postForEntity(baseUrl + "/authenticate", request, String.class);
 
-    assertThat(authResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(authResponse.getBody()).isNotNull();
-    assertThat(authResponse.getBody().token()).isNotBlank();
-
-    return authResponse.getBody().token();
+    assertThat(authResponse.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    // Login sets the JWT only in the HttpOnly cookie; read it there and send it as a bearer token.
+    String setCookie = authResponse.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+    assertThat(setCookie).isNotNull();
+    HttpCookie cookie = HttpCookie.parse(setCookie).get(0);
+    assertThat(cookie.getName()).isEqualTo(AuthCookie.NAME);
+    return cookie.getValue();
   }
 
   private HttpHeaders authHeaders(String token) {

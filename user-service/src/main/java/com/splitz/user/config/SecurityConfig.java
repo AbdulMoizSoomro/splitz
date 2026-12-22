@@ -57,7 +57,12 @@ public class SecurityConfig {
 
   @Bean
   public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    // Spring's CSRF tokens stay off on purpose. The auth cookie is SameSite=Strict, and
+    // JwtRequestFilter rejects cookie-authenticated writes without X-Requested-With (ADR 0005).
     http.csrf(AbstractHttpConfigurer::disable)
+        // AuthController owns /logout. Spring's default LogoutFilter would answer it first with a
+        // redirect, and without clearing the auth cookie.
+        .logout(AbstractHttpConfigurer::disable)
         .cors(cors -> cors.configurationSource(corsConfigurationSource()))
         .authorizeHttpRequests(
             (auths) ->
@@ -65,7 +70,8 @@ public class SecurityConfig {
                     // Public endpoints - no authentication required
                     .requestMatchers("/actuator/**")
                     .permitAll()
-                    .requestMatchers("/authenticate")
+                    // Logout is public so an expired or invalid cookie can still be cleared
+                    .requestMatchers("/authenticate", "/logout")
                     .permitAll()
                     .requestMatchers(org.springframework.http.HttpMethod.POST, "/users")
                     .permitAll()

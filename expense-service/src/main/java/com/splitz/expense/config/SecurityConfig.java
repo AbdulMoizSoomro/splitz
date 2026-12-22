@@ -34,6 +34,8 @@ public class SecurityConfig {
 
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    // Spring's CSRF tokens stay off on purpose. The auth cookie is SameSite=Strict, and
+    // JwtRequestFilter rejects cookie-authenticated writes without X-Requested-With (ADR 0005).
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(cors -> cors.configurationSource(corsConfigurationSource()))
         .authorizeHttpRequests(

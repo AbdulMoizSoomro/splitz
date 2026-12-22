@@ -14,6 +14,10 @@ server.port=8080
 # jwt.secret=${JWT_SECRET:c2RqZmhzZGZoc2Rma3NkZmtzZGZrc2Rma3Nka3Nka3Nka3Nka3Nka3Nka3Nka3Nka3Nka3Nka3Nka3Nk}
 # jwt.expiration=${JWT_EXPIRATION:86400000}
 
+# Auth cookie (ADR 0005). Keep it Secure; false only for a plain-HTTP origin whose browser
+# refuses Secure cookies (Safari on localhost, or a LAN address).
+# app.security.auth-cookie.secure=${AUTH_COOKIE_SECURE:true}
+
 # Actuator Configuration
 management.endpoints.web.exposure.include=health,info
 management.endpoint.health.show-details=always

@@ -236,16 +236,11 @@ test.describe("[E2E] Temporary Friends List", () => {
       await pageAlice.waitForLoadState("networkidle");
 
       // Read the payload directly. The response body is discarded once the reload navigates away,
-      // so reading it off the intercepted response is inherently racy; an in-page fetch with the
-      // live session token is deterministic.
+      // so reading it off the intercepted response is inherently racy; an in-page fetch on the
+      // live session is deterministic. The browser attaches the HttpOnly session cookie itself.
       const cpData: any = await pageAlice.evaluate(async () => {
-        const raw = localStorage.getItem("splitz-auth") ?? "";
-        const parsed = raw ? JSON.parse(raw) : {};
-        const token = parsed?.state?.token ?? parsed?.token;
-        const userId = parsed?.state?.user?.id ?? parsed?.user?.id;
-        const res = await fetch(`/api/expense/users/${userId}/counterparties`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const me = await (await fetch("/api/user/users/me")).json();
+        const res = await fetch(`/api/expense/users/${me.id}/counterparties`);
         return res.json();
       });
 

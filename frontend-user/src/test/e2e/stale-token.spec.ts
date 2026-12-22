@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Stale Token Handling", () => {
-  test("should redirect to login when token is stale (401/403)", async ({
+  test("should redirect to login when the session cookie holds an invalid token", async ({
     page,
   }) => {
     const timestamp = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -28,28 +28,28 @@ test.describe("Stale Token Handling", () => {
       page.getByText(new RegExp(`Hi, ${username}`, "i")),
     ).toBeVisible({ timeout: 20000 });
 
-    // 2. Simulate a stale token by corrupting it in localStorage
-    // We need to keep the structure but make the token invalid
-    await page.evaluate(() => {
-      const authData = JSON.parse(localStorage.getItem("splitz-auth") || "{}");
-      if (authData.state) {
-        authData.state.token = "invalid-stale-token";
-        localStorage.setItem("splitz-auth", JSON.stringify(authData));
-      }
-    });
+    // 2. Replace the session cookie with a token the server cannot verify. The cookie is HttpOnly,
+    // so page script cannot reach it; the browser context can, keeping every other attribute.
+    const sessionCookie = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "splitz_token",
+    );
+    expect(sessionCookie, "login should set the session cookie").toBeDefined();
+    await page
+      .context()
+      .addCookies([{ ...sessionCookie!, value: "invalid-stale-token" }]);
 
-    // 3. Attempt an action that triggers an API call (e.g., refresh or navigate)
-    // Refreshing the page will cause the components to fetch data (friends, friend requests)
+    // 3. Reloading makes the app ask the server whether the session is still valid
     await page.reload();
 
-    // 4. Verify that the user is redirected to login because the API calls returned 401/403
-    // The axios interceptor should have triggered logout(), which updates the store and ProtectedRoute redirects.
+    // 4. The server rejects the cookie with 401, the app drops its session state, and
+    // ProtectedRoute sends the user to the login page
     await expect(page).toHaveURL(/\/login/);
 
-    // 5. Verify localStorage is cleared (or at least token is null)
-    const finalAuthData = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem("splitz-auth") || "{}"),
+    // 5. Nothing the page can read holds a token
+    const scriptReadable = await page.evaluate(() =>
+      [document.cookie, ...Object.values(localStorage), ...Object.values(sessionStorage)].join("\n"),
     );
-    expect(finalAuthData.state.token).toBeNull();
+    expect(scriptReadable).not.toContain("invalid-stale-token");
+    expect(scriptReadable).not.toContain(sessionCookie!.value);
   });
 });
