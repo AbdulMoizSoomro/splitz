@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { openGroupDetails } from "./helpers/navigation";
+import { authenticate } from "./helpers/session";
 import type { SplitType } from "../../types/expense";
 
 /**
@@ -38,26 +39,6 @@ async function register(request: APIRequestContext, username: string, firstName:
   });
   expect(res.ok(), `register ${username}`).toBeTruthy();
   return (await res.json()) as { id: number; username: string };
-}
-
-/**
- * Logs in through the API and returns the JWT. The server puts it only in the HttpOnly session
- * cookie, but an API client can read that from Set-Cookie and send it as a bearer token, which is
- * the fallback this spec keeps exercising.
- */
-async function authenticate(request: APIRequestContext, username: string): Promise<string> {
-  const res = await request.post("/api/user/authenticate", {
-    data: { username, password: PASSWORD },
-  });
-  expect(res.ok(), `authenticate ${username}`).toBeTruthy();
-  const sessionCookie = res
-    .headersArray()
-    .find(
-      ({ name, value }) =>
-        name.toLowerCase() === "set-cookie" && value.startsWith("splitz_token="),
-    );
-  expect(sessionCookie, `session cookie for ${username}`).toBeDefined();
-  return sessionCookie!.value.split(";")[0].slice("splitz_token=".length);
 }
 
 /** Per-member split inputs, keyed by their accessible label so tests need not know member ids. */
@@ -114,7 +95,7 @@ test.describe("Expense split type survives a round trip through the edit form", 
     const bobUser = await register(request, bob, "Bob");
     aliceId = aliceUser.id;
     bobId = bobUser.id;
-    token = await authenticate(request, alice);
+    token = await authenticate(request, alice, PASSWORD);
 
     // Group members do not have to be friends, so this skips the RabbitMQ-mediated friendship
     // round trip entirely — that round trip was the slowest and flakiest part of the setup.

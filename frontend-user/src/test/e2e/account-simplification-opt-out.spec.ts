@@ -1,4 +1,5 @@
 import { openGroupDetails } from "./helpers/navigation";
+import { AJAX_HEADERS, authenticate } from "./helpers/session";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 const PASSWORD = "Password123!";
@@ -191,7 +192,9 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
     const members = [];
     for (const name of ["Alice", "Bob", "Charlie"]) {
       const username = `${name.toLowerCase()}_chain_${nonce}`;
+      // From the second member on, `request` still holds the previous member's session cookie.
       const registration = await request.post("/api/user/users", {
+        headers: AJAX_HEADERS,
         data: {
           username,
           email: `${username}@example.com`,
@@ -202,12 +205,8 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
       });
       expect(registration.ok(), `register ${username}`).toBeTruthy();
       const { id } = await registration.json();
-      const authentication = await request.post("/api/user/authenticate", {
-        data: { username, password: PASSWORD },
-      });
-      expect(authentication.ok(), `authenticate ${username}`).toBeTruthy();
-      const { token } = await authentication.json();
-      members.push({ id: id as number, username, token: token as string });
+      const token = await authenticate(request, username, PASSWORD);
+      members.push({ id: id as number, username, token });
     }
     const [alice, bob, charlie] = members;
     const groupName = `Net-zero Opt-out ${nonce}`;
