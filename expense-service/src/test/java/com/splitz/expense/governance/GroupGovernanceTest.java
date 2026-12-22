@@ -13,6 +13,7 @@ import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -386,23 +387,49 @@ class GroupGovernanceTest {
   }
 
   @Test
-  void assertCanRemoveMember_WhenActorNotAdminRemovingOther_ShouldThrowUnauthorized() {
-    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
-    when(splitzAuthorizer.isAdmin()).thenReturn(false);
+  void assertCanRemoveMember_WhenMemberRemovesMemberAndSettingsEnabled_ShouldSucceed() {
+    group.setAllowMembersToManageMembers(true);
+    givenActorAndTarget(member, otherMember(GroupRole.MEMBER));
+    when(financialLedgerEngine.calculateUserBalanceInGroup(300L, 1L)).thenReturn(BigDecimal.ZERO);
 
-    GroupMember targetMember =
-        GroupMember.builder().userId(300L).role(GroupRole.MEMBER).group(group).build();
-    group.getMembers().add(targetMember);
+    assertDoesNotThrow(() -> groupGovernance.assertCanRemoveMember(1L, 100L, 300L));
+  }
 
-    when(groupMemberRepository.findByGroupIdAndUserId(1L, 300L))
-        .thenReturn(Optional.of(targetMember));
-    when(groupMemberRepository.findByGroupIdAndUserId(1L, 100L)).thenReturn(Optional.of(member));
+  @Test
+  void assertCanRemoveMember_WhenMemberRemovesMemberAndSettingsDisabled_ShouldThrowUnauthorized() {
+    group.setAllowMembersToManageMembers(false);
+    givenActorAndTarget(member, otherMember(GroupRole.MEMBER));
 
     UnauthorizedException exception =
         assertThrows(
             UnauthorizedException.class,
             () -> groupGovernance.assertCanRemoveMember(1L, 100L, 300L));
-    assertEquals("Only admins can perform this action", exception.getMessage());
+    assertEquals(
+        "You do not have permission to manage members in this group", exception.getMessage());
+  }
+
+  @Test
+  void assertCanRemoveMember_WhenMemberRemovesAdmin_ShouldThrowUnauthorized() {
+    group.setAllowMembersToManageMembers(true);
+    givenActorAndTarget(member, otherMember(GroupRole.ADMIN));
+
+    UnauthorizedException exception =
+        assertThrows(
+            UnauthorizedException.class,
+            () -> groupGovernance.assertCanRemoveMember(1L, 100L, 300L));
+    assertEquals("Only admins can remove another admin", exception.getMessage());
+  }
+
+  private GroupMember otherMember(GroupRole role) {
+    return GroupMember.builder().userId(300L).role(role).group(group).build();
+  }
+
+  private void givenActorAndTarget(GroupMember actor, GroupMember target) {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, actor.getUserId()))
+        .thenReturn(Optional.of(actor));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, target.getUserId()))
+        .thenReturn(Optional.of(target));
   }
 
   @Test

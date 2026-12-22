@@ -31,10 +31,10 @@ public interface GroupGovernance {
   void assertCanChangeRole(Long groupId, Long actorUserId, Long targetUserId, GroupRole newRole);
 
   /**
-   * Asserts that an acting user can remove a member or self-leave the group. Verifies that the
-   * actor has admin authority to remove others, the owner is untouchable, and enforces the Settled
-   * Membership Invariant (zero-balance, no active settlements). Throws
-   * UnauthorizedException/IllegalStateException if invariants fail.
+   * Asserts that an acting user can remove a member or self-leave the group. Admins can remove
+   * anyone but the owner; members can remove other members, but no admin, when
+   * allowMembersToManageMembers is on. Enforces the Settled Membership Invariant (zero-balance, no
+   * active settlements). Throws UnauthorizedException/IllegalStateException if invariants fail.
    */
   void assertCanRemoveMember(Long groupId, Long actorUserId, Long targetUserId);
 

@@ -27,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
+  private static final List<SettlementStatus> UNCONFIRMED =
+      List.of(SettlementStatus.PENDING, SettlementStatus.MARKED_PAID);
+
   private final GroupRepository groupRepository;
   private final GroupMemberRepository groupMemberRepository;
   private final PaymentRepository paymentRepository;
@@ -128,9 +131,10 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
     Group group = getGroupWithMembers(groupId);
 
     // Target protection: The target must be a member
-    groupMemberRepository
-        .findByGroupIdAndUserId(groupId, targetUserId)
-        .orElseThrow(() -> new ResourceNotFoundException("Member not found in this group"));
+    GroupMember targetMember =
+        groupMemberRepository
+            .findByGroupIdAndUserId(groupId, targetUserId)
+            .orElseThrow(() -> new ResourceNotFoundException("Member not found in this group"));
 
     // Owner protection
     if (targetUserId.equals(group.getCreatedBy())) {
@@ -145,10 +149,13 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
               .findByGroupIdAndUserId(groupId, actorUserId)
               .orElseThrow(() -> new UnauthorizedException("You are not a member of this group"));
 
-      // Admin role check when removing someone else
-      if (!actorUserId.equals(targetUserId)) {
-        if (actorMember.getRole() != GroupRole.ADMIN) {
-          throw new UnauthorizedException("Only admins can perform this action");
+      if (!actorUserId.equals(targetUserId) && actorMember.getRole() != GroupRole.ADMIN) {
+        if (targetMember.getRole() == GroupRole.ADMIN) {
+          throw new UnauthorizedException("Only admins can remove another admin");
+        }
+        if (!group.isAllowMembersToManageMembers()) {
+          throw new UnauthorizedException(
+              "You do not have permission to manage members in this group");
         }
       }
     }
@@ -159,10 +166,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
       throw new IllegalStateException("Cannot remove member with non-zero balance");
     }
 
-    boolean hasActive =
-        paymentRepository.hasActivePaymentsInGroup(
-            targetUserId, groupId, List.of(SettlementStatus.PENDING, SettlementStatus.MARKED_PAID));
-    if (hasActive) {
+    if (paymentRepository.hasActivePaymentsInGroup(targetUserId, groupId, UNCONFIRMED)) {
       throw new IllegalStateException("Cannot remove member with active settlements");
     }
   }
