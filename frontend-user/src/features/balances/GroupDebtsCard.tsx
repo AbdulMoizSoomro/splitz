@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { simplificationService } from "./simplificationService";
-import { MONEY_TOLERANCE } from "./ledger";
 import type { Debt } from "../../types/group";
 import { formatMoney } from "../../lib/money";
 import { queryKeys } from "../../lib/queryKeys";
@@ -14,8 +12,6 @@ interface GroupDebtsCardProps {
   currentUserId: number;
   /** What is open in the group, already simplified when the group does that. */
   debts: Debt[];
-  /** The user's balance in this group; negative when they owe. */
-  currentUserBalance: number;
   memberNames: Record<number, string>;
   onRecordPayment: (debt: Debt) => void;
 }
@@ -29,7 +25,6 @@ export const GroupDebtsCard = ({
   groupId,
   currentUserId,
   debts,
-  currentUserBalance,
   memberNames,
   onRecordPayment,
 }: GroupDebtsCardProps) => {
@@ -55,26 +50,15 @@ export const GroupDebtsCard = ({
   const nameOf = (userId: number, username?: string) =>
     memberNames[userId] ?? username ?? `User ${userId}`;
   const optedOutCount = plan?.optedOutUserIds?.length ?? 0;
-  // Across all groups, the plan can leave out what someone owes in this one. It can therefore not
-  // promise to settle this group, and only the group's own balance can say that nothing is owed.
-  const combinesAllGroups = !!plan?.simplificationEnabled && plan.scope === "CROSS_GROUP";
-  const owesNothing =
-    currentUserBalance >= -MONEY_TOLERANCE && !debts.some((debt) => debt.from === currentUserId);
+  const owesNothing = !debts.some((debt) => debt.from === currentUserId);
 
   return (
     <Card data-testid={plan?.simplificationEnabled ? "simplification-plan-card" : "group-debts-card"}>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base font-semibold">
+        <CardTitle className="text-base font-semibold">
           {plan?.simplificationEnabled ? "Suggested Settlement Plan" : "Who owes whom"}
-          {combinesAllGroups && <Badge variant="secondary">Global Cross-Group Netting</Badge>}
         </CardTitle>
-        {combinesAllGroups && (
-          <p className="text-sm text-muted-foreground">
-            This combines what members owe across all their groups, so it can differ from the balances
-            in this one.
-          </p>
-        )}
-        {debts.length > 0 && !combinesAllGroups && (
+        {debts.length > 0 && (
           <p className="text-sm text-muted-foreground">
             {debts.length === 1
               ? "One payment settles everyone up."
@@ -97,18 +81,10 @@ export const GroupDebtsCard = ({
       <CardContent>
         {sorted.length === 0 ? (
           <>
-            <p className="font-medium text-foreground">
-              {combinesAllGroups
-                ? "No payments suggested."
-                : "No outstanding debts in this group."}
+            <p className="font-medium text-foreground">No outstanding debts in this group.</p>
+            <p className="text-muted-foreground">
+              All balances are settled, so you don't owe anything.
             </p>
-            {owesNothing && (
-              <p className="text-muted-foreground">
-                {combinesAllGroups
-                  ? "You don't owe anything in this group."
-                  : "All balances are settled, so you don't owe anything."}
-              </p>
-            )}
           </>
         ) : (
           <ul className="-my-3 divide-y divide-border">

@@ -1,4 +1,4 @@
-import { openGroupDetails } from "./helpers/navigation";
+import { openGroupBalances, openGroupDetails } from "./helpers/navigation";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 const PASSWORD = "Password123!";
@@ -189,7 +189,7 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
     }
   });
 
-  test("Scenario 2: Multi-Group (2 Shared Groups) Global Netting & Pro-Rata Settlement Allocation", async ({ browser }) => {
+  test("Scenario 2: Two Shared Groups Are Settled One at a Time", async ({ browser }) => {
     const ts = Date.now();
     const aliceName = `alice_mg_${ts}`;
     const bobName = `bob_mg_${ts}`;
@@ -219,47 +219,39 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
       await createGroupWithMembers(pageAlice, group1Name, ["Bob User"]);
       await createGroupWithMembers(pageAlice, group2Name, ["Bob User"]);
 
+      // Bob owes 60 in Vacation and is owed 40 in Rent. Over both groups he owes 20, but a plan only
+      // ever covers its own group.
       console.log("Adding expenses in Group 1 & Group 2...");
       await addEqualExpense(pageAlice, group1Name, "Hotel", "120.00");
       await addEqualExpense(pageBob, group2Name, "Utilities", "80.00");
 
-      console.log("Alice enabling Global Cross-Group Netting in Group 1...");
-      await pageAlice.goto("/groups");
-      await openGroupDetails(pageAlice, group1Name);
-      await pageAlice.getByRole("tab", { name: /balances/i }).click();
-
-      const globalScopeBtn = pageAlice.getByRole("button", { name: "All groups" });
-      await expect(globalScopeBtn).toBeVisible({ timeout: 15000 });
-
-      await globalScopeBtn.click();
-      await pageAlice.waitForTimeout(1000);
-
-      await expect(pageAlice.getByText(/Global Cross-Group Netting/i).first()).toBeVisible({ timeout: 15000 });
-
-      console.log("Bob paying net balance from suggested plan...");
+      console.log("Bob paying what Group 1's suggested plan asks for...");
       await pageBob.goto("/groups");
-      await openGroupDetails(pageBob, group1Name);
-      await pageBob.getByRole("tab", { name: /balances/i }).click();
-
-      await expect(pageBob.getByText(/Suggested Settlement Plan/i)).toBeVisible({ timeout: 15000 });
-
-      const settleBtn = pageBob.getByRole("button", { name: /Settle/i }).first();
-      await expect(settleBtn).toBeVisible({ timeout: 15000 });
-      await settleBtn.click();
+      await openGroupBalances(pageBob, group1Name);
+      const plan = pageBob.getByTestId("simplification-plan-card");
+      await expect(plan.getByRole("listitem")).toHaveText(/You owe Alice User€60\.00/, { timeout: 15000 });
+      await plan.getByRole("button", { name: "Settle with Alice User" }).click();
 
       const settleModal = pageBob.getByRole("dialog", { name: /record payment/i });
       await expect(settleModal).toBeVisible({ timeout: 10000 });
       await settleModal.getByRole("button", { name: "Record payment" }).click();
       await expect(settleModal).not.toBeVisible({ timeout: 10000 });
 
-      console.log("Alice confirming receipt of global settlement...");
-      await pageAlice.reload();
-      await pageAlice.getByRole("tab", { name: /balances/i }).click();
+      console.log("Alice confirming receipt in Group 1...");
+      await pageAlice.goto("/groups");
+      await openGroupBalances(pageAlice, group1Name);
       await expect(pageAlice.getByText(/waiting for your confirmation/i)).toBeVisible({ timeout: 15000 });
       await pageAlice.getByRole("button", { name: /confirm receipt/i }).click();
+      await expect(pageAlice.getByText(/waiting for your confirmation/i)).toHaveCount(0);
+      await expect(pageAlice.getByText("No outstanding debts in this group.")).toBeVisible({ timeout: 15000 });
 
-      console.log("Verifying balances settled in both groups...");
-      await expect(pageAlice.getByText(/you don't owe anything/i)).toBeVisible({ timeout: 15000 });
+      console.log("Verifying Group 2 is still open...");
+      await pageAlice.goto("/groups");
+      await openGroupBalances(pageAlice, group2Name);
+      await expect(pageAlice.getByTestId("simplification-plan-card").getByRole("listitem")).toHaveText(
+        /You owe Bob User€40\.00/,
+        { timeout: 15000 },
+      );
 
       console.log("Scenario 2 completed successfully!");
 

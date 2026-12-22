@@ -17,7 +17,6 @@ const iOweBen: Debt = { from: ME, to: 2, amount: 20 };
 function mockPlan(over: Partial<DebtSimplificationPlan> = {}) {
   vi.mocked(simplificationService.getSimplificationPlan).mockResolvedValue({
     groupId: 1,
-    scope: "INTRA_GROUP",
     status: "PROPOSED",
     simplificationEnabled: true,
     originalTransactionCount: 0,
@@ -29,7 +28,7 @@ function mockPlan(over: Partial<DebtSimplificationPlan> = {}) {
   });
 }
 
-function renderCard(debts: Debt[], onRecordPayment = vi.fn(), currentUserBalance = 0) {
+function renderCard(debts: Debt[], onRecordPayment = vi.fn()) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -38,7 +37,6 @@ function renderCard(debts: Debt[], onRecordPayment = vi.fn(), currentUserBalance
         groupId={1}
         currentUserId={ME}
         debts={debts}
-        currentUserBalance={currentUserBalance}
         memberNames={names}
         onRecordPayment={onRecordPayment}
       />
@@ -92,16 +90,14 @@ describe("GroupDebtsCard", () => {
   });
 
   it.each([
-    ["with payments between others", [benOwesCleo]],
-    ["with no payments at all", []],
-  ])("makes no promises when all groups are combined, %s", async (_, debts) => {
-    mockPlan({ scope: "CROSS_GROUP" });
-    renderCard(debts, vi.fn(), -303.97);
+    ["every payment is between others", [benOwesCleo], 1],
+    ["one payment is their own", [benOwesCleo, iOweBen], 0],
+  ])("tells the user whether they owe anything when %s", async (_, debts, mentions) => {
+    mockPlan();
+    renderCard(debts);
 
-    expect(await screen.findByText(/across all their groups/i)).toBeInTheDocument();
-    expect(screen.queryByText(/you don't owe anything/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/settles? everyone up/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/no outstanding debts|balances are settled/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/settles? everyone up/i)).toBeInTheDocument();
+    expect(screen.queryAllByText(/you don't owe anything/i)).toHaveLength(mentions);
   });
 
   it("explains why the debts of someone who opted out are not simplified", async () => {

@@ -112,19 +112,6 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
       await toggleSwitch(optOutSwitch);
       await expect(pageBob.getByText(/Opt-Out Active/i)).not.toBeVisible({ timeout: 15000 });
 
-      console.log("Alice checking Admin Governance scope buttons...");
-      await pageAlice.goto("/groups");
-      await openGroupDetails(pageAlice, groupName);
-      await pageAlice.getByRole("tab", { name: /balances/i }).click();
-
-      const globalScopeBtn = pageAlice.getByRole("button", { name: "All groups" });
-      await expect(globalScopeBtn).toBeVisible({ timeout: 15000 });
-
-      await globalScopeBtn.click();
-      await pageAlice.waitForTimeout(1000);
-
-      await expect(pageAlice.getByText(/Global Cross-Group Netting/i).first()).toBeVisible({ timeout: 15000 });
-
     } finally {
       await ctxAlice.close();
       await ctxBob.close();
