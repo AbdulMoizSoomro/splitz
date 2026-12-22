@@ -28,7 +28,10 @@ public interface FinancialLedgerEngine {
    */
   UserBalanceResponseDTO getUserBalances(Long userId);
 
-  /** Resolves net balance with a friend across all shared groups and global settlements. */
+  /**
+   * Resolves net balance with a friend across all shared groups and global settlements. Uses the
+   * same per-group figures as {@link #getCounterparties}, so both report the same amount.
+   */
   FriendBalanceResponseDTO getNetBalanceWithFriend(Long userId, Long friendId);
 
   /** Resolves member balance sheets and simplified group debts. */

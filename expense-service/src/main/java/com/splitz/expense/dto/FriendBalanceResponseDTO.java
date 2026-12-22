@@ -16,5 +16,9 @@ public class FriendBalanceResponseDTO {
   private Long userId;
   private Long friendId;
   private BigDecimal netBalance;
+
+  /** The part of {@code netBalance} that comes from direct payments rather than from a group. */
+  private BigDecimal directBalance;
+
   private List<FriendGroupBalanceDTO> groupBalances;
 }
