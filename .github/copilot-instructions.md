@@ -41,6 +41,7 @@ Read the relevant ADR before touching these areas:
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
+| [0008](../docs/adr/0008-group-invite-links.md) | Invite links: who may create one, when it stops working, what it shows |
 
 ---
 
@@ -72,6 +73,7 @@ rule, find whether a seam already owns it:
 | Seam | Owns |
 |------|------|
 | `governance.GroupGovernance` | Membership authority and the Settled Membership Invariant |
+| `service.GroupInviteService` | Invite links: lifetime, turning them off, what a visitor sees |
 | `calculator.ExpenseSplitEngine` | Split maths for all five split types, remainder distribution |
 | `balance.FinancialLedgerEngine` | Ledger aggregation, pushed down to the database |
 | `netting.DebtNettingEngine` | Greedy net-balance matching for the Suggested Settlement Plan |
@@ -111,8 +113,8 @@ via `@security`:
 
 - `@security.isSelfOrAdmin(#userId)` — identity-based ownership
 - `@security.isAdmin()` — role check
-- `@security.isGroupMember(#groupId)` / `@security.isGroupAdmin(#groupId)` — resource-based, backed
-  by `GroupGovernance`
+- `@security.isGroupMember(#groupId)` / `@security.isGroupAdmin(#groupId)` /
+  `@security.canManageMembers(#groupId)` — resource-based, backed by `GroupGovernance`
 
 **`isOwnerOrAdmin()` no longer exists.** Do not reintroduce it, and do not copy security expressions
 between services — both services already depend on `common-security`.
@@ -184,8 +186,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V21` (categories, groups, expenses, splits, settlements, activity log,
-  payments unification, replicated tables, simplification, user simplification preferences)
+- `expense-service` — `V1`–`V21` and `V25` (categories, groups, expenses, splits, settlements,
+  activity log, payments unification, replicated tables, simplification, user simplification
+  preferences, invite links)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.

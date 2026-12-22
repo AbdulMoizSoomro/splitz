@@ -111,4 +111,42 @@ class SecurityExpressionsTest {
         .isInstanceOf(RuntimeException.class)
         .hasMessage("DB connection lost");
   }
+
+  // ---- canManageMembers ----
+
+  @Test
+  void canManageMembers_returnsTrue_whenAuthorized() {
+    when(splitzAuthorizer.getCurrentUserId()).thenReturn(1L);
+
+    assertThat(securityExpressions.canManageMembers(10L)).isTrue();
+  }
+
+  @Test
+  void canManageMembers_returnsFalse_whenUnauthorized() {
+    when(splitzAuthorizer.getCurrentUserId()).thenReturn(1L);
+    doThrow(new UnauthorizedException("not allowed"))
+        .when(groupGovernance)
+        .assertCanManageMembers(eq(10L), eq(1L));
+
+    assertThat(securityExpressions.canManageMembers(10L)).isFalse();
+  }
+
+  @Test
+  void canManageMembers_returnsFalse_whenNotAuthenticated() {
+    when(splitzAuthorizer.getCurrentUserId())
+        .thenThrow(new AccessDeniedException("not authenticated"));
+
+    assertThat(securityExpressions.canManageMembers(10L)).isFalse();
+  }
+
+  @Test
+  void canManageMembers_propagatesGroupNotFound() {
+    when(splitzAuthorizer.getCurrentUserId()).thenReturn(1L);
+    doThrow(new ResourceNotFoundException("Group not found"))
+        .when(groupGovernance)
+        .assertCanManageMembers(eq(10L), eq(1L));
+
+    assertThatThrownBy(() -> securityExpressions.canManageMembers(10L))
+        .isInstanceOf(ResourceNotFoundException.class);
+  }
 }

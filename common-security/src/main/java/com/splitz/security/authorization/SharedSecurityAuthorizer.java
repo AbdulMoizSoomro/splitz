@@ -17,7 +17,8 @@ public class SharedSecurityAuthorizer {
 
   private static final String ROLE_ADMIN = "ROLE_ADMIN";
 
-  private Optional<Long> resolveCurrentUserId() {
+  /** The signed-in user, or empty for an endpoint that also answers signed-out visitors. */
+  public Optional<Long> resolveCurrentUserId() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || !authentication.isAuthenticated()) {
       return Optional.empty();

@@ -56,13 +56,27 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
             .findByGroupIdAndUserId(groupId, actorUserId)
             .orElseThrow(() -> new UnauthorizedException("You are not a member of this group"));
 
-    if (member.getRole() == GroupRole.ADMIN || actorUserId.equals(group.getCreatedBy())) {
-      return;
-    }
-
-    if (!group.isAllowMembersToManageMembers()) {
+    if (!mayManageMembers(group, member)) {
       throw new UnauthorizedException("You do not have permission to manage members in this group");
     }
+  }
+
+  @Override
+  public boolean canManageMembers(Long groupId, Long userId) {
+    return groupRepository
+        .findById(groupId)
+        .flatMap(
+            group ->
+                groupMemberRepository
+                    .findByGroupIdAndUserId(groupId, userId)
+                    .map(member -> mayManageMembers(group, member)))
+        .orElse(false);
+  }
+
+  private static boolean mayManageMembers(Group group, GroupMember member) {
+    return member.getRole() == GroupRole.ADMIN
+        || member.getUserId().equals(group.getCreatedBy())
+        || group.isAllowMembersToManageMembers();
   }
 
   @Override

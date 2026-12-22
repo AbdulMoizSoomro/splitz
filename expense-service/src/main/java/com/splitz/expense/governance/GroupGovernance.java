@@ -17,6 +17,14 @@ public interface GroupGovernance {
   void assertCanManageMembers(Long groupId, Long actorUserId);
 
   /**
+   * Whether this user's own place in the group lets them manage members right now. Unlike {@link
+   * #assertCanManageMembers}, the caller being a global admin does not count, because the question
+   * can be about someone else: an invite link is checked against its creator while a visitor opens
+   * it. Returns false when the group does not exist.
+   */
+  boolean canManageMembers(Long groupId, Long userId);
+
+  /**
    * Asserts that an acting user has authority to modify or delete an expense in the group. Respects
    * allowMembersToEditExpenses setting; admins and the payer/creator are exempt. Throws
    * UnauthorizedException if not authorized.
