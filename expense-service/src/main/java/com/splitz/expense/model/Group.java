@@ -42,6 +42,7 @@ public class Group {
   @Column(name = "image_url")
   private String imageUrl;
 
+  /** The current owner. Starts as whoever created the group and moves when ownership does. */
   @Column(name = "created_by", nullable = false)
   private Long createdBy;
 

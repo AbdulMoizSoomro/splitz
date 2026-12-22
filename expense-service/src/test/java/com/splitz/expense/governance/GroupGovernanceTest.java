@@ -542,4 +542,54 @@ class GroupGovernanceTest {
 
     assertDoesNotThrow(() -> groupGovernance.assertCanManageGroup(1L, 999L));
   }
+
+  // --- Slice 7: Ownership Transfer (assertCanTransferOwnership) ---
+
+  @Test
+  void assertCanTransferOwnership_WhenOwnerPicksAMember_ShouldSucceed() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.existsByGroupIdAndUserId(1L, 100L)).thenReturn(true);
+
+    assertDoesNotThrow(() -> groupGovernance.assertCanTransferOwnership(1L, 200L, 100L));
+  }
+
+  @Test
+  void assertCanTransferOwnership_WhenActorIsAnotherAdmin_ShouldThrowUnauthorized() {
+    group.setCreatedBy(300L);
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+
+    UnauthorizedException exception =
+        assertThrows(
+            UnauthorizedException.class,
+            () -> groupGovernance.assertCanTransferOwnership(1L, 200L, 200L));
+    assertEquals("Only the group owner can transfer ownership", exception.getMessage());
+  }
+
+  @Test
+  void assertCanTransferOwnership_WhenTargetIsNotAMember_ShouldThrowResourceNotFound() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.existsByGroupIdAndUserId(1L, 999L)).thenReturn(false);
+
+    assertThrows(
+        ResourceNotFoundException.class,
+        () -> groupGovernance.assertCanTransferOwnership(1L, 200L, 999L));
+  }
+
+  @Test
+  void assertCanTransferOwnership_WhenTargetAlreadyOwnsTheGroup_ShouldThrowIllegalArgument() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> groupGovernance.assertCanTransferOwnership(1L, 200L, 200L));
+  }
+
+  @Test
+  void assertCanTransferOwnership_WhenActorIsGlobalAdmin_ShouldSucceed() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(splitzAuthorizer.isAdmin()).thenReturn(true);
+    when(groupMemberRepository.existsByGroupIdAndUserId(1L, 100L)).thenReturn(true);
+
+    assertDoesNotThrow(() -> groupGovernance.assertCanTransferOwnership(1L, 999L, 100L));
+  }
 }

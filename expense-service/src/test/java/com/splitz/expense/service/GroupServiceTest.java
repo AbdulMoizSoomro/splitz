@@ -97,7 +97,7 @@ class GroupServiceTest {
     updateRequest.setName("New Name");
 
     doNothing().when(groupGovernance).assertCanManageGroup(2L, 1L);
-    when(groupRepository.findById(2L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(2L)).thenReturn(Optional.of(group));
     when(groupRepository.save(any(Group.class))).thenReturn(group);
     when(groupMapper.toDTO(any(Group.class))).thenReturn(new GroupDTO());
 
@@ -114,7 +114,7 @@ class GroupServiceTest {
     doThrow(new UnauthorizedException("Only admins can perform this action"))
         .when(groupGovernance)
         .assertCanManageGroup(2L, 5L);
-    when(groupRepository.findById(2L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(2L)).thenReturn(Optional.of(group));
 
     assertThrows(
         UnauthorizedException.class, () -> groupService.updateGroup(2L, updateRequest, 5L));

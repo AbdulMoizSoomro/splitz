@@ -127,6 +127,23 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   }
 
   @Override
+  public void assertCanTransferOwnership(Long groupId, Long actorUserId, Long newOwnerUserId) {
+    Group group = getGroupWithMembers(groupId);
+
+    if (!splitzAuthorizer.isAdmin() && !actorUserId.equals(group.getCreatedBy())) {
+      throw new UnauthorizedException("Only the group owner can transfer ownership");
+    }
+
+    if (newOwnerUserId.equals(group.getCreatedBy())) {
+      throw new IllegalArgumentException("This member already owns the group");
+    }
+
+    if (!groupMemberRepository.existsByGroupIdAndUserId(groupId, newOwnerUserId)) {
+      throw new ResourceNotFoundException("Member not found in this group");
+    }
+  }
+
+  @Override
   public void assertCanRemoveMember(Long groupId, Long actorUserId, Long targetUserId) {
     Group group = getGroupWithMembers(groupId);
 

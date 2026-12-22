@@ -53,7 +53,7 @@ public class GroupService {
   }
 
   public GroupDTO updateGroup(Long groupId, UpdateGroupRequest request, Long userId) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = lockGroup(groupId);
     groupGovernance.assertCanManageGroup(groupId, userId);
 
     if (request.getName() != null) {
@@ -79,6 +79,16 @@ public class GroupService {
     groupGovernance.assertCanManageGroup(groupId, userId);
     group.setActive(false);
     groupRepository.save(group);
+  }
+
+  /**
+   * Loads the group for a change to its own row. Saving writes every column, so a change made from
+   * an unlocked copy could put back an owner who has just handed the group over.
+   */
+  private Group lockGroup(Long groupId) {
+    return groupRepository
+        .findByIdWithLock(groupId)
+        .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
   }
 
   private Group getGroupWithMembers(Long groupId) {

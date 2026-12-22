@@ -31,6 +31,13 @@ public interface GroupGovernance {
   void assertCanChangeRole(Long groupId, Long actorUserId, Long targetUserId, GroupRole newRole);
 
   /**
+   * Asserts that an acting user may hand the group to another member. Only the owner may, and only
+   * to a current member who does not own it already, so the group always has exactly one owner.
+   * Throws UnauthorizedException/ResourceNotFoundException/IllegalArgumentException if not.
+   */
+  void assertCanTransferOwnership(Long groupId, Long actorUserId, Long newOwnerUserId);
+
+  /**
    * Asserts that an acting user can remove a member or self-leave the group. Admins can remove
    * anyone but the owner; members can remove other members, but no admin, when
    * allowMembersToManageMembers is on. Enforces the Settled Membership Invariant (zero-balance, no
