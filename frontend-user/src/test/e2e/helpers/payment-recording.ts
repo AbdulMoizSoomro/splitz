@@ -3,6 +3,7 @@ import {
   expect,
   type APIRequestContext,
 } from "@playwright/test";
+import { AJAX_HEADERS, authenticate } from "./session";
 
 const PASSWORD = "Password123!";
 
@@ -25,7 +26,9 @@ export function authorization(account: Account) {
 }
 
 async function register(request: APIRequestContext, username: string) {
+  // For the second account, `request` still holds the first one's session cookie.
   const registration = await request.post("/api/user/users", {
+    headers: AJAX_HEADERS,
     data: {
       username,
       email: `${username}@example.com`,
@@ -36,11 +39,7 @@ async function register(request: APIRequestContext, username: string) {
   });
   expect(registration.status()).toBe(201);
   const user: { id: number } = await registration.json();
-  const authentication = await request.post("/api/user/authenticate", {
-    data: { username, password: PASSWORD },
-  });
-  expect(authentication.status()).toBe(200);
-  const { token }: { token: string } = await authentication.json();
+  const token = await authenticate(request, username, PASSWORD);
   return { id: user.id, username, token };
 }
 
