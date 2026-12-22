@@ -108,6 +108,7 @@ splitz/
 ├── config/init-db/                # Database bootstrap for the integrated environment
 ├── docs/                          # ADRs, architecture analysis, diagrams
 ├── docker-compose.yml             # Integrated environment
+├── docker-compose.ci.yml          # CI only: builds from cached Maven packages
 └── CONTEXT.md                     # Domain language (source of truth)
 ```
 

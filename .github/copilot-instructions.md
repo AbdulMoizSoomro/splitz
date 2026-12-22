@@ -257,6 +257,10 @@ integration, `@WithMockUser` for security.
 Four jobs in dependency order: `lint` (`mvn validate`, Checkstyle + Spotless) → `build`
 (`mvn package -DskipTests`) → `test` (`mvn verify`) → `e2e` (Playwright against the Docker stack).
 
+Each job caches its own Maven packages, because a saved cache never changes and the jobs need different
+ones. The e2e job also passes its cache to the image builds: `docker-compose.ci.yml` replaces the empty
+`m2` stage in both service Dockerfiles. Local builds never load that file.
+
 Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything else runs the full chain.
 
 ---

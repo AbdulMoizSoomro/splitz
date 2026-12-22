@@ -1,0 +1,16 @@
+# Used only by the e2e job in .github/workflows/ci.yml. Compose does not load this file by itself, so
+# local builds are unaffected.
+#
+# Fills the empty `m2` stage of each service's Dockerfile with the runner's cached Maven repository.
+# Each image, and the volume created from it, holds its own copy: two services writing to one
+# repository at the same time can corrupt it.
+services:
+  user-service:
+    build:
+      additional_contexts:
+        m2: ${HOME}/.m2/repository
+
+  expense-service:
+    build:
+      additional_contexts:
+        m2: ${HOME}/.m2/repository
