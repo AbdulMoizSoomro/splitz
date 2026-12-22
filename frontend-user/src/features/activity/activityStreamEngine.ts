@@ -4,6 +4,9 @@ import { activityService } from "./activityService";
 import { groupService } from "../groups/groupService";
 import { useAuthStore } from "../../store/authStore";
 import { useDisplayNames } from "../../hooks/useDisplayName";
+import { formatDay, formatTime, isDateOnly, parseDate } from "../../lib/dates";
+import { formatMoney } from "../../lib/money";
+import { queryKeys } from "../../lib/queryKeys";
 import type { Expense, ExpenseSplit } from "../../types/expense";
 import type { Settlement } from "../balances/settlementService";
 
@@ -26,9 +29,9 @@ export const ACTIVITY_FILTERS: readonly ActivityFilter[] = [
 ] as const;
 
 const FILTER_LABELS: Record<ActivityFilter, string> = {
-  ALL: "All Activity",
+  ALL: "Everything",
   EXPENSE: "Expenses",
-  SETTLEMENT: "Settlements & Payments",
+  SETTLEMENT: "Payments",
 };
 
 /** Human label for a filter pill. */
@@ -81,11 +84,13 @@ export interface ActivityCardView {
   variant: ActivityCardVariant;
   title: string;
   subdetail: string;
+  /** The amount that concerns the current user; empty when the entry does not involve them. */
   amountLabel: string;
+  /** What that amount is, in words, so no one has to interpret a plus or minus sign. */
+  amountCaption: string;
   amountTone: ActivityAmountTone;
-  /** "Settlement Record" for settlements; formatted total for expenses. */
-  footerLabel: string;
   dateLabel: string;
+  /** Empty for expenses, which are recorded by day. */
   timeLabel: string;
   group?: { id: number; name: string };
   isDirect?: boolean;
@@ -152,8 +157,8 @@ export function combineFeed(
   });
 
   return items.sort((a, b) => {
-    const ta = new Date(a.date).getTime();
-    const tb = new Date(b.date).getTime();
+    const ta = parseDate(a.date).getTime();
+    const tb = parseDate(b.date).getTime();
     // Unparseable dates sort last, preserving input order between themselves.
     if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
     if (Number.isNaN(ta)) return 1;
@@ -198,7 +203,7 @@ function labelFor(parsed: Date): string {
  */
 export function bucketLabelFor(dateStr: string, now: Date): string {
   if (!dateStr) return "Unknown";
-  const parsed = new Date(dateStr);
+  const parsed = parseDate(dateStr);
   if (Number.isNaN(parsed.getTime())) return "Unknown";
 
   if (sameDay(parsed, now)) return "Today";
@@ -233,23 +238,21 @@ export function bucketize(
 
 // --- Card building ---------------------------------------------------------
 
+const STATUS_LABELS: Record<Settlement["status"], string> = {
+  PENDING: "Pending",
+  MARKED_PAID: "Waiting for confirmation",
+  COMPLETED: "Confirmed",
+};
+
 export function formatDateTime(
   dateStr: string,
 ): { dateLabel: string; timeLabel: string } {
-  if (!dateStr) return { dateLabel: "Unknown Date", timeLabel: "" };
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime()))
-    return { dateLabel: "Unknown Date", timeLabel: "" };
+  if (!dateStr || Number.isNaN(parseDate(dateStr).getTime())) {
+    return { dateLabel: "Unknown date", timeLabel: "" };
+  }
   return {
-    dateLabel: d.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    }),
-    timeLabel: d.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
+    dateLabel: formatDay(dateStr),
+    timeLabel: isDateOnly(dateStr) ? "" : formatTime(dateStr),
   };
 }
 
@@ -270,28 +273,26 @@ export function buildCardView(
     const mySplit = entry.splits.find((s) => s.userId === currentUserId);
     const myShare = mySplit ? mySplit.shareAmount : 0;
 
-    let title: string;
-    let subdetail: string;
-    let amountLabel: string;
-    let amountTone: ActivityAmountTone;
+    const payerName = isPayer ? "You" : resolver.nameOf(entry.paidBy);
+    const title = `${payerName} paid for "${entry.description}"`;
+    const subdetail = `${payerName} paid ${formatMoney(entry.amount)}`;
+    let amountLabel = "";
+    let amountCaption = "not involved";
+    let amountTone: ActivityAmountTone = "neutral";
 
     if (isPayer) {
       const lent = entry.amount - myShare;
-      title = `You paid for "${entry.description}"`;
-      subdetail = `You paid $${entry.amount.toFixed(2)} (you lent $${lent.toFixed(2)})`;
-      amountLabel = `+ $${lent.toFixed(2)}`;
-      amountTone = "positive";
+      if (lent > 0) {
+        amountLabel = formatMoney(lent);
+        amountCaption = "you lent";
+        amountTone = "positive";
+      } else {
+        amountCaption = "only for you";
+      }
     } else if (mySplit) {
-      const payerName = resolver.nameOf(entry.paidBy);
-      title = `${payerName} paid for "${entry.description}"`;
-      subdetail = `You owe $${myShare.toFixed(2)} to ${payerName}`;
-      amountLabel = `- $${myShare.toFixed(2)}`;
+      amountLabel = formatMoney(myShare);
+      amountCaption = "you owe";
       amountTone = "negative";
-    } else {
-      title = `${resolver.nameOf(entry.paidBy)} paid for "${entry.description}"`;
-      subdetail = "You are not involved in this expense";
-      amountLabel = "$0.00";
-      amountTone = "neutral";
     }
 
     return {
@@ -305,8 +306,8 @@ export function buildCardView(
       title,
       subdetail,
       amountLabel,
+      amountCaption,
       amountTone,
-      footerLabel: `Total Expense: $${entry.amount.toFixed(2)}`,
       dateLabel,
       timeLabel,
       group: {
@@ -322,27 +323,11 @@ export function buildCardView(
   const payerName = resolver.nameOf(entry.payerId);
   const payeeName = resolver.nameOf(entry.payeeId);
 
-  let title: string;
-  let subdetail: string;
-  let amountLabel: string;
-  let amountTone: ActivityAmountTone;
-
-  if (isPayer) {
-    title = `You sent a payment to ${payeeName}`;
-    subdetail = `You paid $${entry.amount.toFixed(2)} to ${payeeName}`;
-    amountLabel = `+ $${entry.amount.toFixed(2)}`;
-    amountTone = "positive";
-  } else if (isPayee) {
-    title = `${payerName} sent you a payment`;
-    subdetail = `You received $${entry.amount.toFixed(2)} from ${payerName}`;
-    amountLabel = `-$${entry.amount.toFixed(2)}`;
-    amountTone = "positive";
-  } else {
-    title = `${payerName} paid ${payeeName}`;
-    subdetail = `Settled $${entry.amount.toFixed(2)}`;
-    amountLabel = `$${entry.amount.toFixed(2)}`;
-    amountTone = "neutral";
-  }
+  const title = isPayer
+    ? `You paid ${payeeName}`
+    : isPayee
+      ? `${payerName} paid you`
+      : `${payerName} paid ${payeeName}`;
 
   const card: ActivityCardView = {
     key: `settlement-${entry.id}`,
@@ -353,14 +338,15 @@ export function buildCardView(
         ? "settlement-payee"
         : "settlement-other",
     title,
-    subdetail,
-    amountLabel,
-    amountTone,
-    footerLabel: "Settlement Record",
+    subdetail: "Payment",
+    amountLabel: formatMoney(entry.amount),
+    // A payment settles a debt rather than creating one, so it is neither owed nor owing.
+    amountCaption: isPayer ? "you sent" : isPayee ? "you received" : "",
+    amountTone: "neutral",
     dateLabel,
     timeLabel,
     status: entry.status,
-    statusLabel: entry.status.replace("_", " "),
+    statusLabel: STATUS_LABELS[entry.status],
   };
 
   if (entry.groupId) {
@@ -385,7 +371,7 @@ export function useActivityStreamEngine() {
   const [filter, setFilter] = useState<ActivityFilter>("ALL");
 
   const activityQuery = useQuery({
-    queryKey: ["global-activity"],
+    queryKey: queryKeys.globalActivity(),
     queryFn: () => activityService.getGlobalActivity(),
   });
 
@@ -436,6 +422,8 @@ export function useActivityStreamEngine() {
     filter,
     setFilter,
     isLoading: activityQuery.isLoading,
+    isError: activityQuery.isLoadingError,
+    retry: () => void activityQuery.refetch(),
   };
 }
 

@@ -158,16 +158,7 @@ test.describe("Expense split type survives a round trip through the edit form", 
   async function openEditModal(description: string): Promise<Locator> {
     await gotoGroup();
 
-    // Scope to the expense card specifically. The group page mounts the expenses list and the
-    // activity log at the same time, and the activity entry for this expense repeats its
-    // description (in quotes) inside its own card with an identically labelled dropdown trigger, so
-    // matching on the description alone matches two cards.
-    const card = alicePage
-      .locator("[data-slot='card']")
-      .filter({ hasText: description })
-      .filter({ hasNotText: `"${description}"` });
-    await expect(card).toHaveCount(1);
-    await card.locator("[data-slot='dropdown-menu-trigger']").click();
+    await alicePage.getByRole("button", { name: `Actions for ${description}`, exact: true }).click();
     await alicePage.getByRole("menuitem", { name: /^Edit$/i }).click();
 
     const modal = alicePage.getByRole("dialog", { name: /edit expense/i });
@@ -289,8 +280,8 @@ test.describe("Expense split type survives a round trip through the edit form", 
     const modal = await openEditModal("Equal Round Trip");
 
     expect(await isSplitTypeSelected(modal, "EQUAL")).toBe(true);
-    // EQUAL has no per-member input, so the form shows the even-share summary instead.
-    await expect(modal.getByText(/each person pays: \$22\.50/i)).toBeVisible();
+    // EQUAL has no per-member input, so the form shows each person's share instead.
+    await expect(modal.getByRole("listitem")).toHaveText([/€22\.50/, /€22\.50/]);
     expect((await splitValueInputs(modal)).size).toBe(0);
 
     const payload = await saveAndCapturePayload(modal);

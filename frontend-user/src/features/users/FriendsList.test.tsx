@@ -60,6 +60,8 @@ describe("FriendsList", () => {
       balancesLoading: false,
       friendsLoading: false,
       isLoading: true,
+      isError: false,
+      retry: vi.fn(),
     });
 
     render(
@@ -120,6 +122,8 @@ describe("FriendsList", () => {
       balancesLoading: false,
       friendsLoading: false,
       isLoading: false,
+      isError: false,
+      retry: vi.fn(),
     });
 
     render(
@@ -132,10 +136,10 @@ describe("FriendsList", () => {
 
     // Summary banner values (await async query)
     expect(await screen.findByText(/you are owed/i)).toBeInTheDocument();
-    expect(screen.getByText("$50.00")).toBeInTheDocument();
+    expect(screen.getByText("€50.00")).toBeInTheDocument();
     expect(screen.getAllByText(/you owe/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("$30.00")).toBeInTheDocument();
-    expect(screen.getByText("+$20.00")).toBeInTheDocument();
+    expect(screen.getByText("€30.00")).toBeInTheDocument();
+    expect(screen.getByText("+€20.00")).toBeInTheDocument();
 
     // Connections rendered
     expect(screen.getByText("Alice Smith")).toBeInTheDocument();

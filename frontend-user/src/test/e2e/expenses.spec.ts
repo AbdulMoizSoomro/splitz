@@ -47,9 +47,7 @@ test.describe("Expense Management", () => {
     await expenseModal.locator('#amount').fill("45.00");
 
     // Verify equal split display
-    await expect(
-      expenseModal.getByText(/each person pays: \$45.00/i),
-    ).toBeVisible();
+    await expect(expenseModal.getByRole("listitem")).toHaveText([/You€45\.00/]);
 
     // 5. Submit expense
     await expenseModal.getByRole("button", { name: /add expense/i }).click();
@@ -103,16 +101,14 @@ test.describe("Expense Management", () => {
     await expenseModal.locator('#amount').fill("100.00");
 
     // Verify equal split is default
-    await expect(
-      expenseModal.getByText(/each person pays: \$100.00/i),
-    ).toBeVisible();
+    await expect(expenseModal.getByRole("listitem")).toHaveText([/You€100\.00/]);
 
     // 5. Toggle to Exact
     await expenseModal.getByLabel(/exact/i).first().click();
 
     // 6. Verify Exact Split UI changes
-    // "Each person pays" should be hidden
-    await expect(expenseModal.getByText(/each person pays/i)).not.toBeVisible();
+    // The calculated share makes way for an input
+    await expect(expenseModal.getByRole("listitem")).not.toContainText("€100.00");
 
     // Share input for the current user should be visible
     // The current user's ID is not easily known here without checking the store,
@@ -120,14 +116,14 @@ test.describe("Expense Management", () => {
     await expect(expenseModal.getByLabel(/split value/i).first()).toBeVisible();
 
     // Verify "Remaining" balance is shown
-    await expect(expenseModal.getByText(/remaining: \$100\.00/i)).toBeVisible();
+    await expect(expenseModal.getByText(/remaining: €100\.00/i)).toBeVisible();
 
     // 7. Input shares and verify real-time updates
     const shareInputs = expenseModal.getByLabel(/split value/i);
     await shareInputs.first().fill("30");
 
     // Check remaining updates to 70
-    await expect(expenseModal.getByText(/remaining: \$70\.00/i)).toBeVisible();
+    await expect(expenseModal.getByText(/remaining: €70\.00/i)).toBeVisible();
 
     // Fill the rest
     await shareInputs.first().fill("100");

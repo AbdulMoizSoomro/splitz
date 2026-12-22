@@ -5,7 +5,7 @@ import { friendService } from "./friendService";
 import { useAuthStore } from "../../store/authStore";
 import FriendRequestItem from "./FriendRequestItem";
 import { Card, CardContent } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { LoadError } from "@/components/load-error";
 
 const FriendRequestsList = () => {
   const currentUser = useAuthStore((state) => state.user);
@@ -13,7 +13,7 @@ const FriendRequestsList = () => {
     "INCOMING",
   );
 
-  const { data: requests, isLoading } = useQuery({
+  const { data: requests, isLoading, isLoadingError, refetch } = useQuery({
     queryKey: ["friend-requests", currentUser?.id, direction],
     queryFn: () => {
       if (!currentUser?.id) return Promise.resolve([]);
@@ -25,7 +25,7 @@ const FriendRequestsList = () => {
   if (isLoading) {
     return (
       <div className="flex justify-center py-4">
-        <Loader2 className="animate-spin text-blue-600" size={24} />
+        <Loader2 className="animate-spin text-brand" size={24} />
       </div>
     );
   }
@@ -36,7 +36,7 @@ const FriendRequestsList = () => {
         <button
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             direction === "INCOMING"
-              ? "border-blue-600 text-blue-600"
+              ? "border-brand text-brand"
               : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
           }`}
           onClick={() => setDirection("INCOMING")}
@@ -46,7 +46,7 @@ const FriendRequestsList = () => {
         <button
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             direction === "OUTGOING"
-              ? "border-blue-600 text-blue-600"
+              ? "border-brand text-brand"
               : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
           }`}
           onClick={() => setDirection("OUTGOING")}
@@ -55,7 +55,9 @@ const FriendRequestsList = () => {
         </button>
       </div>
 
-      {!requests || requests.length === 0 ? (
+      {isLoadingError ? (
+        <LoadError what="friend requests" onRetry={() => void refetch()} />
+      ) : !requests || requests.length === 0 ? (
         <Card className="text-center py-6 bg-muted/50 border border-dashed border-border shadow-none">
           <CardContent className="pt-6">
             {direction === "INCOMING" ? (
@@ -71,17 +73,15 @@ const FriendRequestsList = () => {
           </CardContent>
         </Card>
       ) : (
-        <ScrollArea className="h-[300px] pr-4">
-          <div className="space-y-3">
-            {requests.map((request) => (
-              <FriendRequestItem
-                key={request.id}
-                request={request}
-                direction={direction}
-              />
-            ))}
-          </div>
-        </ScrollArea>
+        <div className="max-h-80 space-y-3 overflow-y-auto">
+          {requests.map((request) => (
+            <FriendRequestItem
+              key={request.id}
+              request={request}
+              direction={direction}
+            />
+          ))}
+        </div>
       )}
     </div>
   );

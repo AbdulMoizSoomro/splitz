@@ -9,7 +9,7 @@ export function RouteFallback() {
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="animate-spin text-blue-600" size={32} />
+      <Loader2 className="animate-spin text-brand" size={32} />
       <p className="text-sm text-muted-foreground">Loading...</p>
     </div>
   );

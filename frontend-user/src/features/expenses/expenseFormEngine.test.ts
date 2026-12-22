@@ -9,7 +9,7 @@ import {
   unitSuffix,
   splitTypeLabel,
   validateSplit,
-  perShare,
+  previewShares,
   parseAmount,
   buildSplits,
   type SplitFormValues,
@@ -83,8 +83,8 @@ describe("expenseFormEngine — UI Formatters", () => {
 
   describe("unitPrefix / unitSuffix", () => {
     it("returns $ for EXACT and ADJUSTMENT", () => {
-      expect(unitPrefix("EXACT")).toBe("$");
-      expect(unitPrefix("ADJUSTMENT")).toBe("$");
+      expect(unitPrefix("EXACT")).toBe("€");
+      expect(unitPrefix("ADJUSTMENT")).toBe("€");
     });
     it("returns empty string for PERCENTAGE and SHARES", () => {
       expect(unitPrefix("PERCENTAGE")).toBe("");
@@ -104,11 +104,11 @@ describe("expenseFormEngine — UI Formatters", () => {
 
   describe("splitTypeLabel", () => {
     it("returns 'Fixed Adjustment' for ADJUSTMENT", () => {
-      expect(splitTypeLabel("ADJUSTMENT")).toBe("Fixed Adjustment");
+      expect(splitTypeLabel("ADJUSTMENT")).toBe("Adjustment");
     });
     it("returns the lowercased type for others", () => {
-      expect(splitTypeLabel("EXACT")).toBe("exact");
-      expect(splitTypeLabel("PERCENTAGE")).toBe("percentage");
+      expect(splitTypeLabel("EXACT")).toBe("Exact");
+      expect(splitTypeLabel("PERCENTAGE")).toBe("Percentage");
     });
   });
 });
@@ -127,8 +127,8 @@ describe("expenseFormEngine — Split Calculations & Validation", () => {
         buildTestForm({ splitValues: { 1: "10", 2: "10", 3: "0" } }),
       );
       expect(result.isValid).toBe(false);
-      expect(result.message).toBe("Remaining: $10.00");
-      expect(result.error).toBe("Total must equal $30");
+      expect(result.message).toBe("Remaining: €10.00");
+      expect(result.error).toBe("Total must equal €30.00");
     });
 
     it("marks a PERCENTAGE split valid when values sum to 100", () => {
@@ -176,7 +176,7 @@ describe("expenseFormEngine — Split Calculations & Validation", () => {
         buildTestForm({ splitType: "ADJUSTMENT", splitValues: { 1: "5", 2: "0" } }),
       );
       expect(result.isValid).toBe(false);
-      expect(result.error).toBe("Adjustments must sum to $0.00");
+      expect(result.error).toBe("Adjustments must sum to €0.00");
     });
 
     it("always marks an EQUAL split valid", () => {
@@ -185,17 +185,51 @@ describe("expenseFormEngine — Split Calculations & Validation", () => {
     });
   });
 
-  describe("perShare", () => {
-    it("divides the amount evenly among members", () => {
-      expect(perShare(buildTestForm())).toBe("10.00");
+  describe("previewShares", () => {
+    it("gives the leftover cent of an EQUAL split to the first member, as the server does", () => {
+      expect(previewShares(buildTestForm({ splitType: "EQUAL", amount: 10 }))).toEqual({
+        1: 3.34,
+        2: 3.33,
+        3: 3.33,
+      });
     });
 
-    it("returns 0.00 when there are no members", () => {
-      expect(perShare(buildTestForm({ selectedMembers: [] }))).toBe("0.00");
+    it("takes the surplus cent back from the first member when rounding up overshoots", () => {
+      // 20 / 3 rounds to 6.67 each, which adds up to 20.01.
+      expect(previewShares(buildTestForm({ splitType: "EQUAL", amount: 20 }))).toEqual({
+        1: 6.66,
+        2: 6.67,
+        3: 6.67,
+      });
     });
 
-    it("returns 0.00 when the amount is zero", () => {
-      expect(perShare(buildTestForm({ amount: 0 }))).toBe("0.00");
+    it("splits by share count", () => {
+      const splitValues = { 1: "1", 2: "2", 3: "3" };
+      expect(previewShares(buildTestForm({ splitType: "SHARES", amount: 90, splitValues }))).toEqual({
+        1: 15,
+        2: 30,
+        3: 45,
+      });
+    });
+
+    it("splits by percentage", () => {
+      const splitValues = { 1: "20", 2: "30", 3: "50" };
+      expect(
+        previewShares(buildTestForm({ splitType: "PERCENTAGE", amount: 50, splitValues })),
+      ).toEqual({ 1: 10, 2: 15, 3: 25 });
+    });
+
+    it("applies adjustments on top of an equal split", () => {
+      const splitValues = { 1: "-10", 3: "10" };
+      expect(
+        previewShares(buildTestForm({ splitType: "ADJUSTMENT", amount: 120, splitValues })),
+      ).toEqual({ 1: 30, 2: 40, 3: 50 });
+    });
+
+    it("previews nothing for a split that could not be saved", () => {
+      expect(previewShares(buildTestForm({ amount: 31 }))).toEqual({});
+      expect(previewShares(buildTestForm({ splitType: "EQUAL", amount: 0 }))).toEqual({});
+      expect(previewShares(buildTestForm({ splitType: "EQUAL", selectedMembers: [] }))).toEqual({});
     });
   });
 
@@ -387,8 +421,39 @@ describe("expenseFormEngine — Reducer & Initializer", () => {
   });
 });
 
+describe("changing the group", () => {
+  const otherGroup: Group = {
+    ...mockGroup,
+    id: 2,
+    members: [
+      { id: 4, userId: 9, role: "MEMBER", joinedAt: "2025-01-01" },
+      { id: 5, userId: 1, role: "ADMIN", joinedAt: "2025-01-01" },
+    ],
+  };
+
+  it("keeps what was typed and resets who paid and who shares it", () => {
+    const { result } = renderHook(() =>
+      useExpenseForm({ group: mockGroup, currentUserId: 1 }),
+    );
+    act(() => {
+      result.current.setDescription("Taxi");
+      result.current.setAmount("18");
+      result.current.setPaidBy(3);
+    });
+    act(() => result.current.changeGroup(otherGroup));
+
+    const payload = result.current.getCreatePayload();
+    expect(payload).toMatchObject({ description: "Taxi", amount: 18, paidBy: 1 });
+    expect(payload.splits.map((split) => split.userId)).toEqual([1, 9]);
+  });
+
+  it("puts the current user first, whatever order the API returned members in", () => {
+    expect(createInitialExpenseFormState(otherGroup, 1).selectedMembers).toEqual([1, 9]);
+  });
+});
+
 describe("useExpenseForm Hook", () => {
-  it("computes validation, perShare, and payload for EQUAL split", () => {
+  it("computes validation, shares, and payload for EQUAL split", () => {
     const { result } = renderHook(() =>
       useExpenseForm({ group: mockGroup, currentUserId: 1 }),
     );
@@ -399,7 +464,7 @@ describe("useExpenseForm Hook", () => {
     });
 
     expect(result.current.numAmount).toBe(90);
-    expect(result.current.sharePerPerson).toBe("30.00");
+    expect(result.current.shares).toEqual({ 1: 30, 2: 30, 3: 30 });
     expect(result.current.validation.isValid).toBe(true);
     expect(result.current.isReadyToSubmit).toBe(true);
 

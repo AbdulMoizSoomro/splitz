@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Users,
   UserPlus,
@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { UnifiedConnection } from "../friendsLedger";
 import { MONEY_TOLERANCE } from "../../balances/ledger";
+import { PersonAvatar } from "@/components/person-avatar";
+import { formatMoney } from "../../../lib/money";
 
 interface FriendConnectionCardProps {
   connection: UnifiedConnection;
@@ -44,19 +46,16 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
     userId,
     name,
     username,
-    firstName,
-    lastName,
     isFriend,
     isPendingOutgoing,
     balance,
     groups,
   } = connection;
 
+  const navigate = useNavigate();
   const hasBalance = Math.abs(balance) > MONEY_TOLERANCE;
   const isOwed = balance > MONEY_TOLERANCE;
   const youOwe = balance < -MONEY_TOLERANCE;
-
-  const initials = (firstName[0] || name[0] || "?") + (lastName ? lastName[0] : "");
 
   const topGroups = groups.slice(0, 2);
   const remainingGroupsCount = Math.max(0, groups.length - 2);
@@ -73,17 +72,18 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
         <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
           <Link
             to={`/friends/${userId}`}
-            className="relative flex-shrink-0 group"
+            className="relative flex-shrink-0"
+            tabIndex={-1}
+            aria-hidden
           >
-            <div
-              className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-base transition-transform group-hover:scale-105 ${
-                !isFriend
-                  ? "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300"
-                  : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300"
+            <PersonAvatar
+              name={name}
+              className={`size-12 text-base ${
+                isFriend
+                  ? ""
+                  : "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300"
               }`}
-            >
-              {initials.toUpperCase()}
-            </div>
+            />
             {!isFriend && (
               <div
                 title="Temporary Friends"
@@ -98,7 +98,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <Link
                 to={`/friends/${userId}`}
-                className="font-semibold text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate text-base"
+                className="font-semibold text-foreground hover:underline truncate text-base"
               >
                 {name}
               </Link>
@@ -106,33 +106,33 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
               {!isFriend && (
                 <Badge
                   variant="outline"
-                  className="text-[11px] py-0 px-2 font-medium bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800/50"
+                  className="font-medium bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800/50"
                 >
                   Temporary Friends
                 </Badge>
               )}
             </div>
 
-            <p className="text-xs text-muted-foreground truncate">
+            <p className="text-sm text-muted-foreground truncate">
               @{username}
             </p>
 
             {/* Net Balance indicator */}
             <div className="flex items-center gap-1.5 text-sm pt-0.5">
               {isOwed && (
-                <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="flex items-center gap-1 font-semibold text-positive">
                   <ArrowDownLeft size={15} />
-                  Owes you ${balance.toFixed(2)}
+                  Owes you {formatMoney(balance)}
                 </span>
               )}
               {youOwe && (
-                <span className="flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400">
+                <span className="flex items-center gap-1 font-semibold text-negative">
                   <ArrowUpRight size={15} />
-                  You owe ${Math.abs(balance).toFixed(2)}
+                  You owe {formatMoney(-balance)}
                 </span>
               )}
               {!hasBalance && (
-                <span className="text-muted-foreground text-xs font-medium">
+                <span className="text-muted-foreground font-medium">
                   Settled up
                 </span>
               )}
@@ -145,7 +145,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
                   <Badge
                     key={g.id}
                     variant="secondary"
-                    className="text-[11px] py-0 px-1.5 font-normal text-muted-foreground bg-muted/70 hover:bg-muted"
+                    className="font-normal text-muted-foreground"
                   >
                     {g.name}
                   </Badge>
@@ -154,7 +154,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
                   <Badge
                     variant="outline"
                     title={`Also in: ${remainingGroupNames}`}
-                    className="text-[11px] py-0 px-1.5 cursor-help text-muted-foreground"
+                    className="cursor-help text-muted-foreground"
                   >
                     +{remainingGroupsCount} more
                   </Badge>
@@ -170,10 +170,10 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
           {hasBalance && (
             <Button
               size="sm"
+              variant={youOwe ? "default" : "outline"}
               onClick={() => onSettleUp(connection)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
             >
-              Settle Up
+              Settle up
             </Button>
           )}
 
@@ -184,7 +184,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 flex items-center gap-1 text-xs"
+                  className="text-negative"
                   onClick={() => onCancelRequest?.(connection)}
                   disabled={isAddFriendPending}
                 >
@@ -195,7 +195,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="border-orange-200 dark:border-orange-800/50 hover:bg-orange-50 dark:hover:bg-orange-900/20 text-foreground flex items-center gap-1.5 text-xs"
+                  className="border-orange-200 dark:border-orange-800/50 text-foreground"
                   onClick={() => onAddFriend(connection)}
                   disabled={isAddFriendPending}
                 >
@@ -217,10 +217,8 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-40">
                 <DropdownMenuItem
-                  onClick={() => {
-                    window.location.href = `/friends/${userId}`;
-                  }}
-                  className="flex items-center gap-2 cursor-pointer text-xs"
+                  onClick={() => navigate(`/friends/${userId}`)}
+                  className="flex items-center gap-2 cursor-pointer"
                 >
                   <ExternalLink size={14} />
                   <span>View Details</span>
@@ -230,7 +228,7 @@ export const FriendConnectionCard: React.FC<FriendConnectionCardProps> = ({
                   disabled={isRemoveFriendPending}
                   variant="destructive"
                   title="Remove Friend"
-                  className="flex items-center gap-2 cursor-pointer text-xs"
+                  className="flex items-center gap-2 cursor-pointer"
                 >
                   <UserMinus size={14} />
                   <span>Remove Friend</span>

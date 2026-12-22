@@ -2,28 +2,40 @@ import React, { useState } from "react";
 import axios, { AxiosError } from "axios";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { queryKeys } from "../../lib/queryKeys";
 import { groupService } from "./groupService";
 import MemberPicker from "./MemberPicker";
 
 interface CreateGroupModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Called instead of `onClose` once the group exists, for callers that carry on from there. */
+  onCreated?: () => void;
+  /** Why the user is being asked to create a group, when they did not ask to. */
+  intro?: string;
 }
 
 interface ApiError {
   message: string;
 }
 
-const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
+const CreateGroupModal = ({
+  isOpen,
+  onClose,
+  onCreated = onClose,
+  intro,
+}: CreateGroupModalProps) => {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedFriends, setSelectedFriends] = useState<number[]>([]);
@@ -46,9 +58,10 @@ const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups() });
+      toast.success("Group created");
       resetForm();
-      onClose();
+      onCreated();
     },
     onError: (err: unknown) => {
       if (axios.isAxiosError(err)) {
@@ -91,17 +104,18 @@ const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg bg-background">
-        <DialogHeader className="border-b border-border pb-3">
-          <DialogTitle className="text-xl font-semibold text-foreground">Create New Group</DialogTitle>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold">Create new group</DialogTitle>
+          {intro && <DialogDescription>{intro}</DialogDescription>}
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-6 pt-2">
+        <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-4">
             <Field>
               <FieldLabel htmlFor="group-name">Group Name</FieldLabel>
               <Input
                 id="group-name"
-                placeholder="e.g. Summer Trip 2025"
+                placeholder="e.g. Flat 4B, summer trip"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -112,7 +126,7 @@ const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="group-description">Description</FieldLabel>
+              <FieldLabel htmlFor="group-description">Description (optional)</FieldLabel>
               <Input
                 id="group-description"
                 placeholder="What is this group for?"
@@ -129,14 +143,14 @@ const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
             <MemberPicker
               selectedIds={selectedFriends}
               onToggle={toggleFriend}
-              placeholder="Search friends or system users..."
+              placeholder="Search by name or username"
             />
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/50 rounded-md">
-              <p className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>
-            </div>
+            <p role="alert" className="rounded-lg bg-negative/10 p-3 text-sm text-negative">
+              {error}
+            </p>
           )}
 
           <div className="flex gap-3 pt-2">

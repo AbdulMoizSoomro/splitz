@@ -16,7 +16,6 @@ interface FriendModalsProps {
 
 export function FriendModals({ session }: FriendModalsProps) {
   const {
-    currentUser,
     friend,
     netBalance,
     isSettlementModalOpen,
@@ -33,17 +32,10 @@ export function FriendModals({ session }: FriendModalsProps) {
 
   return (
     <>
-      {isSettlementModalOpen && currentUser && friend && (
+      {isSettlementModalOpen && friend && (
         <FriendshipSettlementModal
           isOpen={isSettlementModalOpen}
           onClose={() => setIsSettlementModalOpen(false)}
-          currentUser={{
-            id: Number(currentUser.id),
-            username: currentUser.username,
-            email: currentUser.email,
-            firstName: currentUser.username,
-            lastName: "",
-          }}
           friend={friend}
           suggestedAmount={netBalance}
         />
@@ -57,7 +49,7 @@ export function FriendModals({ session }: FriendModalsProps) {
               if (!open) setIsAddFriendModalOpen(false);
             }}
           >
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Add Friend</DialogTitle>
                 <DialogDescription>
@@ -87,7 +79,7 @@ export function FriendModals({ session }: FriendModalsProps) {
               if (!open) setIsCancelRequestModalOpen(false);
             }}
           >
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Cancel Friend Request</DialogTitle>
                 <DialogDescription>

@@ -78,11 +78,16 @@ describe("ActivityPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/New Expense/i)).toBeInTheDocument();
-      expect(screen.getByText(/Old Expense/i)).toBeInTheDocument();
+      expect(screen.getByText('You paid for "New Expense"')).toBeInTheDocument();
     });
 
-    const items = screen.getAllByText(/Expense/i);
-    expect(items.length).toBeGreaterThan(0);
+    // Newest first, with the payment in between.
+    const titles = screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent ?? "")
+      .filter((text) => /You paid/.test(text));
+    expect(titles[0]).toContain("New Expense");
+    expect(titles[1]).toContain("you sent€5.00");
+    expect(titles[2]).toContain("Old Expense");
   });
 });

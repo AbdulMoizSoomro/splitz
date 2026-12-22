@@ -17,7 +17,12 @@ export function useGroupExpenses(groupId: number) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
 
-  const { data: expenses, isLoading: isExpensesLoading } = useQuery({
+  const {
+    data: expenses,
+    isLoading: isExpensesLoading,
+    isLoadingError: isExpensesError,
+    refetch: refetchExpenses,
+  } = useQuery({
     queryKey: queryKeys.expenses(groupId),
     queryFn: () => expenseService.getGroupExpenses(groupId),
     enabled: !!groupId,
@@ -44,7 +49,7 @@ export function useGroupExpenses(groupId: number) {
     mutationFn: (expenseId: number) =>
       expenseService.deleteExpense(groupId, expenseId),
     onSuccess: () => {
-      invalidations.expenseMutated(invalidate, groupId);
+      invalidations.moneyChanged(invalidate);
       toast.success("Expense deleted successfully");
       setIsDeleteModalOpen(false);
       setExpenseToDelete(null);
@@ -79,6 +84,8 @@ export function useGroupExpenses(groupId: number) {
     expenses,
     sortedExpenses,
     isExpensesLoading,
+    isExpensesError,
+    refetchExpenses,
     categories,
     isExpenseModalOpen,
     setIsExpenseModalOpen,

@@ -41,6 +41,13 @@ export function useLedger(options: UseLedgerOptions = {}): {
   balancesLoading: boolean;
   friendsLoading: boolean;
   isLoading: boolean;
+  /**
+   * Something never loaded, so an empty list may only mean that. A failed refresh does not count:
+   * what is already on screen is more use than an error in its place.
+   */
+  isError: boolean;
+  /** Repeats the requests that failed. */
+  retry: () => void;
 } {
   const { detail = false } = options;
   const user = useAuthStore((state) => state.user);
@@ -110,6 +117,10 @@ export function useLedger(options: UseLedgerOptions = {}): {
     (detail && counterpartiesQuery.isLoading);
   const friendsLoading = detail && friendsQuery.isLoading;
 
+  const queries = detail
+    ? [groupsQuery, userBalancesQuery, friendsQuery, counterpartiesQuery]
+    : [groupsQuery, userBalancesQuery];
+
   return {
     key: currentUserId,
     groups,
@@ -120,5 +131,9 @@ export function useLedger(options: UseLedgerOptions = {}): {
     balancesLoading,
     friendsLoading,
     isLoading: groupsLoading || balancesLoading || friendsLoading,
+    isError: queries.some((query) => query.isLoadingError),
+    retry: () => {
+      queries.filter((query) => query.isLoadingError).forEach((query) => void query.refetch());
+    },
   };
 }

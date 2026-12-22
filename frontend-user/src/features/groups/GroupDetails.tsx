@@ -1,34 +1,41 @@
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Loader2, Receipt, Users, DollarSign, Activity } from "lucide-react";
+import { Loader2, UsersRound } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
+import { LoadError } from "@/components/load-error";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import GroupBalances from "../balances/GroupBalances";
 import GroupActivity from "./GroupActivity";
 import { useGroupDetailsSession, type TabType } from "./useGroupDetailsSession";
 import { GroupHeader } from "./components/GroupHeader";
-import { GroupBalanceBanner } from "./components/GroupBalanceBanner";
 import { GroupExpensesTab } from "./components/GroupExpensesTab";
 import { GroupMembersTab } from "./components/GroupMembersTab";
 import { GroupModals } from "./components/GroupModals";
 
 const GroupDetails = () => {
   const session = useGroupDetailsSession();
+  // Wide screens show the activity log beside the tabs; on narrow ones it becomes a tab of its own.
+  const hasSidePanel = useMediaQuery("(min-width: 1024px)");
   const {
     navigate,
     group,
     isLoading,
+    isGroupError,
+    refetchGroup,
     isBalancesLoading,
+    isBalancesError,
     currentUserBalance,
     user,
-    expenses,
     sortedExpenses,
     isExpensesLoading,
+    isExpensesError,
+    refetchExpenses,
     categories,
     memberNames,
     friends,
     balancesResponse,
     governance,
-    activeTab,
     setActiveTab,
     handleAddExpense,
     handleEditExpense,
@@ -44,24 +51,37 @@ const GroupDetails = () => {
     return (
       <DashboardLayout>
         <div className="flex justify-center py-12">
-          <Loader2 className="animate-spin text-blue-600" size={48} />
+          <Loader2 className="animate-spin text-brand" size={32} />
         </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (isGroupError) {
+    return (
+      <DashboardLayout breadcrumbs={[{ label: "Groups", href: "/groups" }, { label: "Group" }]}>
+        <LoadError what="this group" onRetry={() => void refetchGroup()} />
       </DashboardLayout>
     );
   }
 
   if (!group) {
     return (
-      <DashboardLayout>
-        <div className="text-center py-12">
-          <h2 className="text-xl font-bold text-foreground">Group not found</h2>
-          <Button onClick={() => navigate("/groups")} className="mt-4">
-            Back to Groups
-          </Button>
-        </div>
+      <DashboardLayout breadcrumbs={[{ label: "Groups", href: "/groups" }, { label: "Not found" }]}>
+        <EmptyState
+          icon={UsersRound}
+          title="Group not found"
+          action={<Button onClick={() => navigate("/groups")}>Back to groups</Button>}
+        >
+          It may have been deleted, or you are not a member of it.
+        </EmptyState>
       </DashboardLayout>
     );
   }
+
+  const activeTab =
+    hasSidePanel && session.activeTab === "activity" ? "expenses" : session.activeTab;
+  const activity = <GroupActivity groupId={session.groupId} />;
 
   return (
     <DashboardLayout
@@ -72,59 +92,44 @@ const GroupDetails = () => {
     >
       {/* Signals that this route's lazy chunk has loaded and its content is interactive. */}
       <div data-testid="group-details" hidden />
-      <div className="flex flex-col h-[calc(100vh-112px)] overflow-hidden space-y-4 pb-2">
-        <GroupHeader group={group} />
+      <div className="space-y-4">
+        <GroupHeader
+          group={group}
+          isBalancesLoading={isBalancesLoading}
+          isBalancesError={isBalancesError}
+          currentUserBalance={currentUserBalance}
+          onAddExpense={handleAddExpense}
+          onViewBalances={activeTab === "balances" ? undefined : () => setActiveTab("balances")}
+        />
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(val) => setActiveTab(val as TabType)}
-          className="w-full flex-1 flex flex-col min-h-0"
-        >
+        <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as TabType)}>
           <TabsList
             variant="line"
-            className="border-b border-border shrink-0 w-full justify-start gap-8 bg-transparent p-0 rounded-none h-auto -mb-px"
+            className="w-full justify-start gap-0 border-b border-border p-0 group-data-horizontal/tabs:h-11 sm:gap-2"
           >
-            <TabsTrigger
-              value="expenses"
-              className="py-4 px-1 border-b-2 bg-transparent rounded-none border-transparent text-muted-foreground hover:text-foreground hover:border-gray-300 data-[active]:border-blue-500 data-[active]:text-blue-600"
-            >
-              <div className="flex items-center gap-2">
-                <Receipt size={18} />
-                <span>Expenses</span>
-              </div>
-            </TabsTrigger>
-            <TabsTrigger
-              value="members"
-              className="py-4 px-1 border-b-2 bg-transparent rounded-none border-transparent text-muted-foreground hover:text-foreground hover:border-gray-300 data-[active]:border-blue-500 data-[active]:text-blue-600"
-            >
-              <div className="flex items-center gap-2">
-                <Users size={18} />
-                <span>Members</span>
-              </div>
-            </TabsTrigger>
-            <TabsTrigger
-              value="balances"
-              className="py-4 px-1 border-b-2 bg-transparent rounded-none border-transparent text-muted-foreground hover:text-foreground hover:border-gray-300 data-[active]:border-blue-500 data-[active]:text-blue-600"
-            >
-              <div className="flex items-center gap-2">
-                <DollarSign size={18} />
-                <span>Balances</span>
-              </div>
-            </TabsTrigger>
+            {[
+              { value: "expenses", label: "Expenses" },
+              { value: "balances", label: "Balances" },
+              { value: "members", label: "Members" },
+              ...(hasSidePanel ? [] : [{ value: "activity", label: "Activity" }]),
+            ].map(({ value, label }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="h-full rounded-none px-3 after:bg-brand group-data-horizontal/tabs:after:bottom-[-1px] data-active:text-brand sm:flex-none sm:px-4 dark:data-active:text-brand"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
           </TabsList>
 
-          <GroupBalanceBanner
-            isBalancesLoading={isBalancesLoading}
-            currentUserBalance={currentUserBalance}
-            onViewDetails={(tab) => setActiveTab(tab)}
-          />
-
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1 min-h-0 pt-4">
-            <div className="lg:col-span-3 h-full flex flex-col min-h-0">
+          <div className="grid gap-8 pt-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <div className="min-w-0">
               <GroupExpensesTab
-                expenses={expenses}
                 sortedExpenses={sortedExpenses}
                 isExpensesLoading={isExpensesLoading}
+                isExpensesError={isExpensesError}
+                onRetry={() => void refetchExpenses()}
                 categories={categories}
                 memberNames={memberNames}
                 userId={Number(user?.id)}
@@ -133,6 +138,10 @@ const GroupDetails = () => {
                 onEditExpense={handleEditExpense}
                 onDeleteExpense={handleDeleteExpenseClick}
               />
+
+              <TabsContent value="balances">
+                <GroupBalances groupId={session.groupId} memberNames={memberNames} />
+              </TabsContent>
 
               <GroupMembersTab
                 group={group}
@@ -149,29 +158,17 @@ const GroupDetails = () => {
                 updateGroupMutation={updateGroupMutation}
               />
 
-              <TabsContent
-                value="balances"
-                className="h-full overflow-y-auto pr-1"
-              >
-                <GroupBalances groupId={session.groupId} />
-              </TabsContent>
+              {!hasSidePanel && <TabsContent value="activity">{activity}</TabsContent>}
             </div>
 
-            <div className="lg:col-span-1 h-full flex flex-col min-h-0 space-y-4">
-              <div className="px-1 flex items-center justify-between shrink-0">
-                <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                  <Activity size={20} className="text-blue-600" />
-                  <span>Shared Activity</span>
+            {hasSidePanel && (
+              <aside aria-labelledby="group-activity-heading">
+                <h2 id="group-activity-heading" className="mb-3 text-base font-semibold">
+                  Shared Activity
                 </h2>
-              </div>
-              <div className="flex-1 overflow-y-auto pr-1">
-                <GroupActivity
-                  groupId={session.groupId}
-                  onEditExpense={handleEditExpense}
-                  group={group}
-                />
-              </div>
-            </div>
+                {activity}
+              </aside>
+            )}
           </div>
         </Tabs>
       </div>

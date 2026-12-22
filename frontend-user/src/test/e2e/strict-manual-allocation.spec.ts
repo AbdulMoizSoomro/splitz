@@ -69,8 +69,7 @@ async function createGroupWithMember(
   await expect(friendRow).toBeVisible({ timeout: 10000 });
   await friendRow.click();
   
-  // Verify selection state (blue background)
-  await expect(friendRow).toHaveClass(/bg-blue-50/);
+  await expect(friendRow).toHaveAttribute("aria-checked", "true");
 
   await modal.getByRole("button", { name: /create group/i }).click();
   await expect(modal).not.toBeVisible({ timeout: 10000 });
@@ -116,7 +115,7 @@ test.describe("[E2E] Strict Manual Debt Allocation", () => {
       await pageAlice.locator('#description').fill("Dinner");
       await pageAlice.locator('#amount').fill("40.00");
       const dinnerResp = pageAlice.waitForResponse(r => r.url().includes('/expenses') && r.status() === 201);
-      await pageAlice.getByRole("dialog").getByRole("button", { name: "Add Expense", exact: true }).click();
+      await pageAlice.getByRole("dialog").getByRole("button", { name: /^add expense$/i }).click();
       await dinnerResp;
       await expect(pageAlice.getByRole("dialog")).toBeHidden();
 
@@ -127,7 +126,7 @@ test.describe("[E2E] Strict Manual Debt Allocation", () => {
       await pageAlice.locator('#description').fill("Flight");
       await pageAlice.locator('#amount').fill("100.00");
       const travelResp = pageAlice.waitForResponse(r => r.url().includes('/expenses') && r.status() === 201);
-      await pageAlice.getByRole("dialog").getByRole("button", { name: "Add Expense", exact: true }).click();
+      await pageAlice.getByRole("dialog").getByRole("button", { name: /^add expense$/i }).click();
       await travelResp;
       await expect(pageAlice.getByRole("dialog")).toBeHidden();
 
@@ -168,8 +167,8 @@ test.describe("[E2E] Strict Manual Debt Allocation", () => {
 
       // 10. Verify activity feed shows settlements
       await expect(pageAlice.getByText("Bob paid you").first()).toBeVisible({ timeout: 15000 });
-      await expect(pageAlice.getByText("$20.00").first()).toBeVisible({ timeout: 15000 });
-      await expect(pageAlice.getByText("$50.00").first()).toBeVisible({ timeout: 15000 });
+      await expect(pageAlice.getByText("€20.00").first()).toBeVisible({ timeout: 15000 });
+      await expect(pageAlice.getByText("€50.00").first()).toBeVisible({ timeout: 15000 });
 
     } finally {
       await ctxAlice.close();

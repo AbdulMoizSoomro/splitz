@@ -1,4 +1,5 @@
 import { isGlobalPayment } from "../balances/settlement";
+import { formatMoney } from "../../lib/money";
 
 /**
  * Membership rules & Governance Security Module for Group.
@@ -83,7 +84,10 @@ export function canLeaveGroupInfo(params: {
   if (params.balance !== 0) {
     return {
       allowed: false,
-      reason: `You cannot leave this group while you have an outstanding balance (${params.balance}).`,
+      reason:
+        params.balance > 0
+          ? `You are still owed ${formatMoney(params.balance)} here. Settle up before you leave this group.`
+          : `You still owe ${formatMoney(-params.balance)} here. Settle up before you leave this group.`,
     };
   }
   if (params.group && params.group.createdBy === params.currentUserId) {

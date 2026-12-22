@@ -97,7 +97,7 @@ test.describe('Activity Logging', () => {
 
     // 3. Verify update log with diff
     await expect(page.getByText(/you updated "Updated"/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/description: Initial -> Updated/i)).toBeVisible();
-    await expect(page.getByText(/amount: 10.00 -> 25.00/i)).toBeVisible();
+    await expect(page.getByText(/description: Initial → Updated/i)).toBeVisible();
+    await expect(page.getByText(/amount: 10.00 → 25.00/i)).toBeVisible();
   });
 });

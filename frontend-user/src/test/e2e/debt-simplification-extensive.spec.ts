@@ -83,7 +83,7 @@ async function addEqualExpense(
   await pagePayer.locator("#description").fill(description);
   await pagePayer.locator("#amount").fill(amount);
 
-  await pagePayer.getByRole("dialog").getByRole("button", { name: "Add Expense", exact: true }).click();
+  await pagePayer.getByRole("dialog").getByRole("button", { name: /^add expense$/i }).click();
   await expect(pagePayer.getByRole("dialog")).toBeHidden({ timeout: 15000 });
 }
 
@@ -139,9 +139,12 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
 
       await expect(pageAlice.getByText(/Suggested Settlement Plan/i)).toBeVisible({ timeout: 15000 });
-      await expect(pageAlice.getByText(/Debt Simplification & Governance/i)).toBeVisible({ timeout: 15000 });
+      await expect(pageAlice.getByText("Debt simplification", { exact: true })).toBeVisible({ timeout: 15000 });
 
-      await expect(pageAlice.getByText("50%")).toBeVisible({ timeout: 10000 });
+      // Bob is even, so the chain collapses into Charlie paying Alice.
+      const plan = pageAlice.getByTestId("simplification-plan-card");
+      await expect(plan.getByText("One payment settles everyone up.")).toBeVisible({ timeout: 10000 });
+      await expect(plan.getByRole("listitem")).toHaveText(/Charlie User owes you€30\.00/);
 
       console.log("Testing Admin Governance Toggle OFF & ON...");
       const disableSwitch = pageAlice.getByTestId("enable-simplification-switch");
@@ -171,7 +174,7 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
 
       await pageAlice.reload();
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
-      await expect(pageAlice.getByText(/1 member\(s\) opted out of debt netting/i)).toBeVisible({ timeout: 15000 });
+      await expect(pageAlice.getByText(/1 member has opted out of debt netting/i)).toBeVisible({ timeout: 15000 });
 
       await toggleSwitch(optOutSwitch);
 
@@ -225,7 +228,7 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
       await openGroupDetails(pageAlice, group1Name);
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
 
-      const globalScopeBtn = pageAlice.locator('[aria-label="Select Global Cross-Group Scope"]');
+      const globalScopeBtn = pageAlice.getByRole("button", { name: "All groups" });
       await expect(globalScopeBtn).toBeVisible({ timeout: 15000 });
 
       await globalScopeBtn.click();
@@ -246,7 +249,7 @@ test.describe("[E2E] Extensive Debt Simplification & Governance Suite", () => {
 
       const settleModal = pageBob.getByRole("dialog", { name: /record payment/i });
       await expect(settleModal).toBeVisible({ timeout: 10000 });
-      await settleModal.getByRole("button", { name: /confirm & mark paid/i }).click();
+      await settleModal.getByRole("button", { name: "Record payment" }).click();
       await expect(settleModal).not.toBeVisible({ timeout: 10000 });
 
       console.log("Alice confirming receipt of global settlement...");

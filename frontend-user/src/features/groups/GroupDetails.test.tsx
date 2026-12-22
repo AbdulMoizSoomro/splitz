@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { AxiosError, type AxiosResponse } from "axios";
 import GroupDetails from "./GroupDetails";
 import { groupService } from "./groupService";
 import { friendService } from "../users/friendService";
@@ -107,6 +108,45 @@ describe("GroupDetails", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Test Group")[0]).toBeInTheDocument();
       expect(screen.getByText("Test Description")).toBeInTheDocument();
+    });
+  });
+
+  describe("when a request fails", () => {
+    const renderPage = () =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/groups/1"]}>
+            <Routes>
+              <Route path="/groups/:id" element={<GroupDetails />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    const failWith = (status: number) => new AxiosError("failed", undefined, undefined, undefined, {
+      status,
+    } as AxiosResponse);
+
+    it("does not claim that the user is settled up, or that there are no expenses", async () => {
+      vi.mocked(groupService.getBalances).mockRejectedValue(failWith(503));
+      vi.mocked(expenseService.getGroupExpenses).mockRejectedValue(failWith(503));
+      renderPage();
+
+      expect(await screen.findByText("Couldn't load your balance")).toBeInTheDocument();
+      expect(await screen.findByText("Couldn't load this group's expenses")).toBeInTheDocument();
+      expect(screen.queryByText(/settled up/i)).not.toBeInTheDocument();
+      expect(screen.queryByText("No expenses yet")).not.toBeInTheDocument();
+    });
+
+    it("tells an outage apart from a group that is not there", async () => {
+      vi.mocked(groupService.getGroup).mockRejectedValue(failWith(503));
+      renderPage();
+      expect(await screen.findByText("Couldn't load this group")).toBeInTheDocument();
+      cleanup();
+      queryClient.clear();
+
+      vi.mocked(groupService.getGroup).mockRejectedValue(failWith(404));
+      renderPage();
+      expect(await screen.findByText("Group not found")).toBeInTheDocument();
     });
   });
 
@@ -214,7 +254,7 @@ describe("GroupDetails", () => {
       const modal = screen.getByRole("dialog");
       expect(
         within(modal).getByText(
-          /You cannot leave this group while you have an outstanding balance \(15.5\)/i,
+          /You are still owed €15\.50 here\. Settle up before you leave this group/i,
         ),
       ).toBeInTheDocument();
       expect(

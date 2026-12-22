@@ -12,9 +12,9 @@ describe("friendsLedger", () => {
   describe("computeFriendsSummary", () => {
     it("correctly aggregates total owed, total owe, and net balance", () => {
       const connections: Partial<UnifiedConnection>[] = [
-        { userId: 1, balance: 50.0 }, // owes user $50
-        { userId: 2, balance: -30.0 }, // user owes $30
-        { userId: 3, balance: 25.5 }, // owes user $25.50
+        { userId: 1, balance: 50.0 }, // owes user €50
+        { userId: 2, balance: -30.0 }, // user owes €30
+        { userId: 3, balance: 25.5 }, // owes user €25.50
         { userId: 4, balance: 0.0 }, // settled
       ];
 

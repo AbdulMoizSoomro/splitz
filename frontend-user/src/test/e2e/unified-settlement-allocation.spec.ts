@@ -89,14 +89,14 @@ async function addEqualExpense(
   const addResp = pageOwner.waitForResponse(
     (r) => r.url().includes("/expenses") && r.status() === 201
   );
-  await pageOwner.getByRole("dialog").getByRole("button", { name: "Add Expense", exact: true }).click();
+  await pageOwner.getByRole("dialog").getByRole("button", { name: /^add expense$/i }).click();
   await addResp;
   await expect(pageOwner.getByRole("dialog")).toBeHidden();
 }
 
 test.describe("[E2E] Unified Payment Auto-Allocation", () => {
 
-  // Helper setup to create 2 groups, 50/50 split of $100 total ($50 each group owed by Bob to Alice)
+  // Helper setup to create 2 groups, 50/50 split of €100 total (€50 each group owed by Bob to Alice)
   async function setupAliceAndBobWithDebts(browser: any) {
     const ts = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const aliceName = `alice_u_${ts}`;
@@ -121,7 +121,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     await createGroupWithMember(pageAlice, groupAName, "Bob");
     await createGroupWithMember(pageAlice, groupBName, "Bob");
 
-    // 3. Add $100 expenses in each group (Bob owes $50 in each)
+    // 3. Add €100 expenses in each group (Bob owes €50 in each)
     await addEqualExpense(pageAlice, groupAName, "Dinner", "100.00");
     await addEqualExpense(pageAlice, groupBName, "Travel", "100.00");
 
@@ -137,7 +137,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     };
   }
 
-  test("1.1 Settlement clears all bills owed: Bob owes $100, pays $100", async ({ browser }) => {
+  test("1.1 Settlement clears all bills owed: Bob owes €100, pays €100", async ({ browser }) => {
     const setup = await setupAliceAndBobWithDebts(browser);
     const { pageAlice, pageBob, ctxAlice, ctxBob } = setup;
 
@@ -147,7 +147,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-100.00")).toBeVisible();
 
-      // Bob records full payment of $100.00
+      // Bob records full payment of €100.00
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -193,7 +193,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     }
   });
 
-  test("1.2 Settlement: Bob owes $100, pays $80. Oldest Group A ($50) cleared, Group B ($50) has $20 remaining", async ({ browser }) => {
+  test("1.2 Settlement: Bob owes €100, pays €80. Oldest Group A (€50) cleared, Group B (€50) has €20 remaining", async ({ browser }) => {
     const setup = await setupAliceAndBobWithDebts(browser);
     const { pageAlice, pageBob, ctxAlice, ctxBob } = setup;
 
@@ -203,7 +203,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-100.00")).toBeVisible();
 
-      // Bob records partial payment of $80.00
+      // Bob records partial payment of €80.00
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -243,9 +243,9 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     }
   });
 
-  test("1.3 Settlement: Bob owes $100, pays $30. Oldest Group A ($50) has $20 remaining, Group B ($50) untouched", async ({ browser }) => {
+  test("1.3 Settlement: Bob owes €100, pays €30. Oldest Group A (€50) has €20 remaining, Group B (€50) untouched", async ({ browser }) => {
     const setup = await setupAliceAndBobWithDebts(browser);
-    const { pageAlice, pageBob, bobName, ctxAlice, ctxBob } = setup;
+    const { pageAlice, pageBob, ctxAlice, ctxBob } = setup;
 
     try {
       // Bob goes to Alice's detail page to settle
@@ -253,7 +253,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-100.00")).toBeVisible();
 
-      // Bob records partial payment of $30.00
+      // Bob records partial payment of €30.00
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -282,11 +282,13 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
       await expect(pageAlice.getByText(/you don't owe anything/i)).toBeVisible({ timeout: 10000 });
 
-      // Verify newer Group B balance shows Bob name
+      // Verify Bob still owes his part of the newer Group B
       await pageAlice.goto("/groups");
       await pageAlice.getByText(setup.groupBName).click();
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
-      await expect(pageAlice.getByText(bobName).first()).toBeVisible({ timeout: 10000 });
+      await expect(
+        pageAlice.getByRole("listitem").filter({ hasText: "Bob User owes you" }),
+      ).toBeVisible({ timeout: 10000 });
 
     } finally {
       await ctxAlice.close();
@@ -294,7 +296,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     }
   });
 
-  test("1.4 Settlement: Overpayment (Bob owes $100, pays $120. Both groups cleared, Alice owes Bob $20 overall)", async ({ browser }) => {
+  test("1.4 Settlement: Overpayment (Bob owes €100, pays €120. Both groups cleared, Alice owes Bob €20 overall)", async ({ browser }) => {
     const setup = await setupAliceAndBobWithDebts(browser);
     const { pageAlice, pageBob, ctxAlice, ctxBob } = setup;
 
@@ -304,7 +306,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-100.00")).toBeVisible();
 
-      // Bob records overpayment of $120.00
+      // Bob records overpayment of €120.00
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -329,10 +331,10 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
         await pageAlice.waitForTimeout(500);
       }
 
-      // Verify that Alice has a net credit balance of -20.00 overall (showing she owes Bob $20)
+      // Verify that Alice has a net credit balance of -20.00 overall (showing she owes Bob €20)
       await expect(pageAlice.getByText("-20.00")).toBeVisible({ timeout: 10000 });
 
-      // Verify both groups are completely settled ($0 balance)
+      // Verify both groups are completely settled (€0 balance)
       await pageAlice.goto("/groups");
       await pageAlice.getByText(setup.groupAName).click();
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
@@ -349,7 +351,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
     }
   });
 
-  test("1.5 Settlement: Bidirectional Debts (Bob owes $50 in Group A, Alice owes $30 in Group B. Bob pays $20)", async ({ browser }) => {
+  test("1.5 Settlement: Bidirectional Debts (Bob owes €50 in Group A, Alice owes €30 in Group B. Bob pays €20)", async ({ browser }) => {
     const ts = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const aliceName = `alice_u_${ts}`;
     const bobName = `bob_u_${ts}`;
@@ -368,12 +370,12 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await sendFriendRequest(pageAlice, bobName);
       await acceptFriendRequest(pageBob, aliceName);
 
-      // 2. Create Group A (where Alice is creator and adds expense so Bob owes $50)
+      // 2. Create Group A (where Alice is creator and adds expense so Bob owes €50)
       const groupAName = `Group A Bidirectional ${ts}`;
       await createGroupWithMember(pageAlice, groupAName, "Bob");
       await addEqualExpense(pageAlice, groupAName, "Dinner", "100.00");
 
-      // 3. Create Group B (where Bob is creator and adds expense so Alice owes $30)
+      // 3. Create Group B (where Bob is creator and adds expense so Alice owes €30)
       const groupBName = `Group B Bidirectional ${ts}`;
       await createGroupWithMember(pageBob, groupBName, "Alice");
       await addEqualExpense(pageBob, groupBName, "Travel", "60.00");
@@ -383,7 +385,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-20.00")).toBeVisible();
 
-      // Bob records a payment of $20.00
+      // Bob records a payment of €20.00
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -406,19 +408,21 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       // Verify that after confirmation, net outstanding balance becomes exactly 0
       await expect(pageAlice.getByText(/you are all settled up/i)).toBeVisible({ timeout: 10000 });
 
-      // Verify Group A balance is updated (Bob owed $50, paid $20, so he still owes $30)
+      // Verify Group A balance is updated (Bob owed €50, paid €20, so he still owes €30)
       await pageAlice.goto("/groups");
       await openGroupDetails(pageAlice, groupAName);
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
-      await expect(pageAlice.getByText(bobName).first()).toBeVisible({ timeout: 10000 });
-      await expect(pageAlice.getByText("$30.00").first()).toBeVisible({ timeout: 10000 });
+      await expect(
+        pageAlice.getByRole("listitem").filter({ hasText: "Bob User owes you" }),
+      ).toContainText("€30.00", { timeout: 10000 });
 
-      // Verify Group B balance remains untouched (Alice owes Bob $30.00)
+      // Verify Group B balance remains untouched (Alice owes Bob €30.00)
       await pageAlice.goto("/groups");
       await openGroupDetails(pageAlice, groupBName);
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
-      await expect(pageAlice.getByText("You owe").first()).toBeVisible({ timeout: 10000 });
-      await expect(pageAlice.getByText("$30.00").first()).toBeVisible({ timeout: 10000 });
+      await expect(
+        pageAlice.getByRole("listitem").filter({ hasText: "You owe Bob User" }),
+      ).toContainText("€30.00", { timeout: 10000 });
 
     } finally {
       await ctxAlice.close();
@@ -445,7 +449,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await sendFriendRequest(pageAlice, bobName);
       await acceptFriendRequest(pageBob, aliceName);
 
-      // 2. Create Group A. Alice adds a $100 expense with Bob (Bob owes $50)
+      // 2. Create Group A. Alice adds a €100 expense with Bob (Bob owes €50)
       const groupName = `Group Leave Block ${ts}`;
       await createGroupWithMember(pageAlice, groupName, "Bob");
       await addEqualExpense(pageAlice, groupName, "Dinner", "100.00");
@@ -455,7 +459,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await pageBob.getByText("Alice User").click();
       await expect(pageBob.getByText("-50.00")).toBeVisible();
 
-      // Bob records a $50.00 payment (status = MARKED_PAID)
+      // Bob records a €50.00 payment (status = MARKED_PAID)
       await pageBob.getByRole("button", { name: /settle debt/i }).click();
       const modal = pageBob.getByRole("dialog");
       await expect(modal).toBeVisible();
@@ -469,7 +473,7 @@ test.describe("[E2E] Unified Payment Auto-Allocation", () => {
       await saveButton.click();
       await expect(modal).not.toBeVisible({ timeout: 10000 });
 
-      // Bob's group balance is now temporarily $0.00 because of the pending payment.
+      // Bob's group balance is now temporarily €0.00 because of the pending payment.
       // Bob goes to Group Page to leave group
       await pageBob.goto("/groups");
       await openGroupDetails(pageBob, groupName);

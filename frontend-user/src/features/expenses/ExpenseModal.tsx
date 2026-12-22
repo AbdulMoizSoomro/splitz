@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -20,76 +22,91 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { expenseService } from "./expenseService";
 import { categoryService } from "./categoryService";
-import { useExpenseForm } from "./expenseFormEngine";
+import { orderedMemberIds, useExpenseForm } from "./expenseFormEngine";
+import { bindInvalidations, invalidations, queryKeys } from "../../lib/queryKeys";
+import { CURRENCY_SYMBOL, formatMoney } from "../../lib/money";
 import type { Group } from "../../types/group";
 import type {
   CreateExpenseRequest,
+  SplitType,
   UpdateExpenseRequest,
   Expense,
 } from "../../types/expense";
 import { useAuthStore } from "../../store/authStore";
 import { useDisplayNames } from "../../hooks/useDisplayName";
-import { Loader2, AlertCircle } from "lucide-react";
-import { useMemo } from "react";
+
+const SPLIT_TYPES: SplitType[] = ["EQUAL", "EXACT", "PERCENTAGE", "SHARES", "ADJUSTMENT"];
 
 interface ExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The group the expense belongs to, or the one to start with when there is a choice. */
   group: Group;
+  /** Offers a group picker. Leave out where the page already fixes the group. */
+  groupChoices?: Group[];
   expense?: Expense;
+  onSaved?: (groupId: number) => void;
 }
 
 const ExpenseModal = ({
   isOpen,
   onClose,
-  group,
+  group: initialGroup,
+  groupChoices = [],
   expense,
+  onSaved,
 }: ExpenseModalProps) => {
   const isEditing = !!expense;
-  const currentUser = useAuthStore((state) => state.user);
-  const queryClient = useQueryClient();
+  const currentUserId = Number(useAuthStore((state) => state.user)?.id ?? 0);
+  const invalidate = bindInvalidations(useQueryClient());
 
-  const form = useExpenseForm({
-    group,
-    currentUserId: parseInt(currentUser?.id || "0"),
-    expense,
-  });
+  const [groupId, setGroupId] = useState(initialGroup.id);
+  const group = groupChoices.find((g) => g.id === groupId) ?? initialGroup;
 
-  const memberIds = useMemo(() => group.members.map((m) => m.userId), [group.members]);
+  const form = useExpenseForm({ group, currentUserId, expense });
+
+  const memberIds = useMemo(
+    () => orderedMemberIds(group, currentUserId),
+    [group, currentUserId],
+  );
   const memberNames = useDisplayNames(memberIds);
+  const nameOf = (userId: number) =>
+    userId === currentUserId ? "You" : (memberNames[userId] ?? `User ${userId}`);
 
   const { data: categories } = useQuery({
-    queryKey: ["categories"],
+    queryKey: queryKeys.categories(),
     queryFn: categoryService.getCategories,
     enabled: isOpen,
   });
+  const category = categories?.find((c) => c.id === form.state.categoryId);
+
+  const handleSaved = (message: string) => {
+    invalidations.moneyChanged(invalidate);
+    toast.success(message);
+    onSaved?.(group.id);
+    onClose();
+  };
 
   const createMutation = useMutation({
     mutationFn: (data: CreateExpenseRequest) =>
       expenseService.createExpense(group.id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["expenses", group.id] });
-      queryClient.invalidateQueries({ queryKey: ["group-activity", group.id] });
-      queryClient.invalidateQueries({
-        queryKey: ["group-balances", group.id],
-      });
-      onClose();
-      form.resetForm();
-    },
+    // Name the group only when it was a choice, as a check that it was the right one.
+    onSuccess: () =>
+      handleSaved(groupChoices.length > 1 ? `Added to ${group.name}` : "Expense added"),
   });
 
   const updateMutation = useMutation({
     mutationFn: (data: UpdateExpenseRequest) =>
       expenseService.updateExpense(group.id, expense!.id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["expenses", group.id] });
-      queryClient.invalidateQueries({ queryKey: ["group-activity", group.id] });
-      queryClient.invalidateQueries({
-        queryKey: ["group-balances", group.id],
-      });
-      onClose();
-    },
+    onSuccess: () => handleSaved("Expense updated"),
   });
+
+  const handleGroupChange = (nextId: number) => {
+    const next = groupChoices.find((g) => g.id === nextId);
+    if (!next) return;
+    setGroupId(next.id);
+    form.changeGroup(next);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,42 +119,89 @@ const ExpenseModal = ({
     }
   };
 
+  const { splitType, selectedMembers } = form.state;
   const isPending = createMutation.isPending || updateMutation.isPending;
   const isError = createMutation.isError || updateMutation.isError;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg bg-background text-foreground border-border">
-        <DialogHeader className="border-b border-border pb-3">
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
           <DialogTitle className="text-xl font-semibold">
-            {isEditing ? "Edit Expense" : "Add New Expense"}
+            {isEditing ? "Edit expense" : "Add new expense"}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 pt-2">
-          <Field>
-            <FieldLabel htmlFor="description">Description</FieldLabel>
-            <Input
-              id="description"
-              value={form.state.description}
-              onChange={(e) => form.setDescription(e.target.value)}
-              placeholder="e.g., Dinner, Groceries"
-              required
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {groupChoices.length > 1 && (
             <Field>
-              <FieldLabel htmlFor="amount">Amount</FieldLabel>
+              <FieldLabel htmlFor="group">Group</FieldLabel>
+              <Select
+                value={group.id.toString()}
+                onValueChange={(val) => handleGroupChange(Number(val))}
+              >
+                <SelectTrigger id="group" className="w-full">
+                  <SelectValue>{group.name}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {groupChoices.map((g) => (
+                    <SelectItem key={g.id} value={g.id.toString()}>
+                      {g.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
+          <div className="grid grid-cols-[1fr_8rem] gap-4 sm:grid-cols-[1fr_10rem]">
+            <Field>
+              <FieldLabel htmlFor="description">Description</FieldLabel>
+              <Input
+                id="description"
+                value={form.state.description}
+                onChange={(e) => form.setDescription(e.target.value)}
+                placeholder="e.g. Dinner, groceries"
+                autoFocus
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="amount">Amount ({CURRENCY_SYMBOL})</FieldLabel>
               <Input
                 id="amount"
                 type="number"
+                inputMode="decimal"
+                min="0"
                 step="0.01"
                 value={form.state.amount}
                 onChange={(e) => form.setAmount(e.target.value)}
                 placeholder="0.00"
+                className="font-semibold tabular-nums"
                 required
               />
             </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor="paidBy">Paid by</FieldLabel>
+              <Select
+                value={form.state.paidBy.toString()}
+                onValueChange={(val) => form.setPaidBy(parseInt(val || "0"))}
+              >
+                <SelectTrigger id="paidBy" className="w-full">
+                  <SelectValue placeholder="Select payer">{nameOf(form.state.paidBy)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {memberIds.map((userId) => (
+                    <SelectItem key={userId} value={userId.toString()}>
+                      {nameOf(userId)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+
             <Field>
               <FieldLabel htmlFor="date">Date</FieldLabel>
               <Input
@@ -148,43 +212,22 @@ const ExpenseModal = ({
                 required
               />
             </Field>
-          </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="paidBy">Paid By</FieldLabel>
-              <Select
-                value={form.state.paidBy.toString()}
-                onValueChange={(val) => form.setPaidBy(parseInt(val || "0"))}
-              >
-                <SelectTrigger id="paidBy" className="w-full">
-                  <SelectValue placeholder="Select Payer">{form.state.paidBy === parseInt(currentUser?.id || "0") ? "You" : memberNames[form.state.paidBy] ?? `User ${form.state.paidBy}`}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {group.members.map((member) => (
-                    <SelectItem key={member.userId} value={member.userId.toString()}>
-                      {member.userId === parseInt(currentUser?.id || "0")
-                        ? "You"
-                        : memberNames[member.userId] ?? `User ${member.userId}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field>
+            <Field className="col-span-2 sm:col-span-1">
               <FieldLabel htmlFor="category">Category</FieldLabel>
               <Select
                 value={form.state.categoryId?.toString() || ""}
                 onValueChange={(val) => form.setCategoryId(val ? parseInt(val) : undefined)}
               >
                 <SelectTrigger id="category" className="w-full">
-                  <SelectValue placeholder="Select a category" />
+                  <SelectValue>
+                    {category ? `${category.icon ?? ""} ${category.name}`.trim() : "None"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {categories?.map((cat) => (
                     <SelectItem key={cat.id} value={cat.id.toString()}>
-                      {cat.name}
+                      {`${cat.icon ?? ""} ${cat.name}`.trim()}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -192,154 +235,123 @@ const ExpenseModal = ({
             </Field>
           </div>
 
-          <div className="space-y-2 py-2 border-y border-border">
-            <span className="text-sm font-medium text-foreground">Split Type:</span>
+          <div className="space-y-2">
+            <span id="split-type-label" className="text-sm font-medium text-foreground">
+              How to split it
+            </span>
             <RadioGroup
-              value={form.state.splitType}
-              onValueChange={(val) => form.setSplitType(val as CreateExpenseRequest["splitType"])}
-              className="flex flex-wrap gap-x-4 gap-y-2"
+              value={splitType}
+              onValueChange={(val) => form.setSplitType(val as SplitType)}
+              aria-labelledby="split-type-label"
+              className="flex flex-wrap gap-1.5"
             >
-              {(
-                ["EQUAL", "EXACT", "PERCENTAGE", "SHARES", "ADJUSTMENT"] as const
-              ).map((type) => (
-                <div key={type} className="flex items-center gap-1.5">
-                  <RadioGroupItem
-                    value={type}
-                    id={`split-type-${type}`}
-                  />
-                  <label
-                    htmlFor={`split-type-${type}`}
-                    className="text-sm text-muted-foreground hover:text-foreground capitalize cursor-pointer"
-                  >
-                    {form.formatters.splitTypeLabel(type)}
-                  </label>
-                </div>
+              {SPLIT_TYPES.map((type) => (
+                <label
+                  key={type}
+                  htmlFor={`split-type-${type}`}
+                  className={`flex cursor-pointer items-center gap-2 rounded-full border py-1.5 pr-3 pl-2 text-sm transition-colors ${
+                    splitType === type
+                      ? "border-brand/50 bg-brand/10 text-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <RadioGroupItem value={type} id={`split-type-${type}`} />
+                  {form.formatters.splitTypeLabel(type)}
+                </label>
               ))}
             </RadioGroup>
+            <p className="text-sm text-muted-foreground">
+              {form.formatters.splitTypeHint(splitType)}
+            </p>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">
-              Split between members
-            </label>
-            <div className="max-h-60 overflow-y-auto border border-border rounded-md p-2 space-y-3">
-              {group.members.map((member) => (
-                <div
-                  key={member.userId}
-                  className="flex flex-col gap-2 p-2 rounded-md hover:bg-muted/50"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id={`member-${member.userId}`}
-                        checked={form.state.selectedMembers.includes(member.userId)}
-                        onCheckedChange={() => form.toggleMember(member.userId)}
-                      />
-                      <label
-                        htmlFor={`member-${member.userId}`}
-                        className="text-sm text-foreground cursor-pointer select-none"
-                      >
-                        {memberNames[member.userId] ?? `User ${member.userId}`}
-                      </label>
-                    </div>
-                    {form.state.splitType !== "EQUAL" &&
-                      form.state.selectedMembers.includes(member.userId) && (
-                        <div className="flex items-center gap-1 w-32">
-                          <span className="text-sm text-muted-foreground">
-                            {form.formatters.unitPrefix(form.state.splitType)}
-                          </span>
-                          <Input
-                            id={`split-value-${member.userId}`}
-                            type="number"
-                            step={form.state.splitType === "SHARES" ? "1" : "0.01"}
-                            value={form.state.splitValues[member.userId] || ""}
-                            onChange={(e) =>
-                              form.setSplitValue(
-                                member.userId,
-                                e.target.value,
-                              )
-                            }
-                            placeholder={form.formatters.placeholder(form.state.splitType)}
-                            aria-label={`${memberNames[member.userId] ?? `User ${member.userId}`} split value`}
-                          />
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                            {form.formatters.unitSuffix(form.state.splitType)}
-                          </span>
-                        </div>
-                      )}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {form.state.selectedMembers.length === 0 && (
-              <p className="mt-1 text-xs text-red-500 flex items-center gap-1">
-                <AlertCircle size={12} />
-                Select at least one member to split with.
-              </p>
-            )}
-          </div>
-
-          {form.state.amount && form.state.selectedMembers.length > 0 && (
-            <div
-              className={`p-3 rounded-md ${form.validation.isValid ? "bg-blue-50 dark:bg-blue-900/20" : "bg-orange-50 dark:bg-orange-900/20"}`}
-            >
-              {form.state.splitType === "EQUAL" ? (
-                <p className="text-sm text-blue-700 dark:text-blue-400">
-                  Each person pays:{" "}
-                  <span className="font-bold">${form.sharePerPerson}</span>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {memberIds.map((userId) => {
+                const isSelected = selectedMembers.includes(userId);
+                const share = form.shares[userId];
+                return (
+                  <li key={userId} className="flex min-h-11 items-center gap-3 px-3 py-1.5">
+                    <Checkbox
+                      id={`member-${userId}`}
+                      checked={isSelected}
+                      onCheckedChange={() => form.toggleMember(userId)}
+                    />
+                    <label
+                      htmlFor={`member-${userId}`}
+                      className="min-w-0 flex-1 cursor-pointer truncate py-1 text-sm text-foreground select-none"
+                    >
+                      {nameOf(userId)}
+                    </label>
+                    {splitType !== "EQUAL" && isSelected && (
+                      <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                        {form.formatters.unitPrefix(splitType)}
+                        <Input
+                          id={`split-value-${userId}`}
+                          type="number"
+                          inputMode="decimal"
+                          step={splitType === "SHARES" ? "1" : "0.01"}
+                          value={form.state.splitValues[userId] || ""}
+                          onChange={(e) => form.setSplitValue(userId, e.target.value)}
+                          placeholder={form.formatters.placeholder(splitType)}
+                          aria-label={`${memberNames[userId] ?? `User ${userId}`} split value`}
+                          className="w-20 text-right tabular-nums"
+                        />
+                        {form.formatters.unitSuffix(splitType)}
+                      </span>
+                    )}
+                    {isSelected && splitType !== "EXACT" && share !== undefined && (
+                      <span className="min-w-16 text-right text-sm font-medium tabular-nums">
+                        {formatMoney(share)}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div aria-live="polite" className="mt-2 min-h-5 text-sm">
+              {selectedMembers.length === 0 ? (
+                <p className="flex items-center gap-1.5 text-negative">
+                  <AlertCircle size={14} aria-hidden />
+                  Select at least one member to split with.
                 </p>
               ) : (
-                <div className="flex justify-between items-center text-sm">
+                splitType !== "EQUAL" &&
+                form.state.amount && (
                   <p
-                    className={
-                      form.validation.isValid ? "text-blue-700 dark:text-blue-400" : "text-orange-700 dark:text-orange-400"
-                    }
+                    className={`flex flex-wrap justify-between gap-x-3 ${
+                      form.validation.isValid ? "text-positive" : "text-warning"
+                    }`}
                   >
-                    {form.validation.message}
+                    <span>{form.validation.message}</span>
+                    {form.validation.error && <span>{form.validation.error}</span>}
                   </p>
-                  {form.state.splitType === "PERCENTAGE" && form.validation.isValid && (
-                    <p className="text-blue-700 dark:text-blue-400">
-                      Total:{" "}
-                      <span className="font-bold">${form.numAmount.toFixed(2)}</span>
-                    </p>
-                  )}
-                </div>
+                )
               )}
             </div>
-          )}
+          </div>
 
-          {!form.validation.isValid && form.validation.error && (
-            <p className="text-xs text-orange-600 dark:text-orange-400 flex items-center gap-1">
-              <AlertCircle size={12} />
-              {form.validation.error}
+          {isError && (
+            <p role="alert" className="rounded-lg bg-negative/10 p-3 text-sm text-negative">
+              {isEditing
+                ? "Your changes were not saved. Please try again."
+                : "The expense was not saved. Please try again."}
             </p>
           )}
 
-          {isError && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 rounded-md text-sm">
-              {isEditing
-                ? "Failed to update expense. Please try again."
-                : "Failed to create expense. Please try again."}
-            </div>
-          )}
-
           {isEditing && expense?.lastModifiedBy && (
-            <p className="text-xs text-muted-foreground italic">
+            <p className="text-sm text-muted-foreground">
               Last modified by {memberNames[expense.lastModifiedBy] ?? `User ${expense.lastModifiedBy}`}
             </p>
           )}
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-3 border-t border-border bg-popover p-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={isPending || !form.isReadyToSubmit}
-              className="flex items-center gap-2"
-            >
-              {isPending && <Loader2 size={16} className="animate-spin" />}
-              <span>{isEditing ? "Save Changes" : "Add Expense"}</span>
+            <Button type="submit" disabled={isPending || !form.isReadyToSubmit}>
+              {isPending && <Loader2 className="animate-spin" aria-hidden />}
+              {isEditing ? "Save changes" : "Add expense"}
             </Button>
           </div>
         </form>

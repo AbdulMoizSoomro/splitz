@@ -1,6 +1,7 @@
-import { Button } from "@/components/ui/button";
-import { ArrowLeft, User as UserIcon, UserPlus, UserMinus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, UserPlus, UserMinus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PersonAvatar } from "@/components/person-avatar";
 import type { User } from "../../../types/user";
 
 interface FriendHeaderProps {
@@ -20,58 +21,38 @@ export function FriendHeader({
   onOpenAddFriendModal,
   onOpenCancelRequestModal,
 }: FriendHeaderProps) {
-  const navigate = useNavigate();
+  const name = `${friend.firstName} ${friend.lastName ?? ""}`.trim();
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="flex items-center gap-2 text-muted-foreground"
-          onClick={() => navigate("/friends")}
-        >
-          <ArrowLeft size={18} />
-          Back to Friends
-        </Button>
-
-        {hasLoadedStatus && !isConfirmedFriend && (
-          isPendingOutgoing ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onOpenCancelRequestModal}
-            >
-              <UserMinus size={16} className="mr-2" />
-              Cancel Request
-            </Button>
-          ) : (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={onOpenAddFriendModal}
-            >
-              <UserPlus size={16} className="mr-2" />
-              Add Friend
-            </Button>
-          )
-        )}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <Link
+        to="/friends"
+        aria-label="Back to friends"
+        className={buttonVariants({ variant: "ghost", size: "icon" })}
+      >
+        <ArrowLeft aria-hidden />
+      </Link>
+      <PersonAvatar name={name} className="size-14 text-xl" />
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-2xl font-bold text-foreground">{name}</h1>
+        <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+          <span>@{friend.username}</span>
+          {friend.email && <span className="break-all">{friend.email}</span>}
+        </p>
       </div>
-
-      <div className="flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-2xl font-bold">
-          {friend.firstName ? friend.firstName[0] : ""}
-          {friend.lastName ? friend.lastName[0] : ""}
-        </div>
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">
-            {friend.firstName} {friend.lastName}
-          </h1>
-          <p className="text-muted-foreground flex items-center gap-1">
-            <UserIcon size={16} /> @{friend.username}
-          </p>
-        </div>
-      </div>
+      {hasLoadedStatus && !isConfirmedFriend && (
+        isPendingOutgoing ? (
+          <Button variant="outline" onClick={onOpenCancelRequestModal}>
+            <UserMinus aria-hidden />
+            Cancel request
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={onOpenAddFriendModal}>
+            <UserPlus aria-hidden />
+            Add friend
+          </Button>
+        )
+      )}
     </div>
   );
 }
