@@ -74,9 +74,10 @@ public class GroupService {
     return groupMapper.toDTO(groupRepository.save(group));
   }
 
+  /** Closes the group for everyone but keeps its expenses and payments, which people still see. */
   public void deleteGroup(Long groupId, Long userId) {
-    Group group = getGroupWithMembers(groupId);
-    groupGovernance.assertCanManageGroup(groupId, userId);
+    Group group = lockGroup(groupId);
+    groupGovernance.assertCanDeleteGroup(groupId, userId);
     group.setActive(false);
     groupRepository.save(group);
   }

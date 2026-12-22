@@ -2,6 +2,10 @@ package com.splitz.expense.governance;
 
 import com.splitz.expense.model.GroupRole;
 
+/**
+ * Who may do what in a group. A deleted group counts as not found in every rule here, so nothing
+ * can be recorded in it once its members can no longer see it.
+ */
 public interface GroupGovernance {
   /**
    * Asserts that a user is a member of the group, or is a global admin. Throws
@@ -53,8 +57,16 @@ public interface GroupGovernance {
   void assertCanManageGroup(Long groupId, Long actorUserId);
 
   /**
-   * Query checks if a user is a member of the group. Returns false when the group does not exist;
-   * repository failures are propagated rather than treated as an authorization result.
+   * Asserts that an acting user may delete the group: they can manage it, nobody in it owes
+   * anything and no payment is unconfirmed. Deleting an unsettled group would leave its debts in
+   * everyone's totals with no group left to settle them in. Throws
+   * UnauthorizedException/IllegalStateException if not.
+   */
+  void assertCanDeleteGroup(Long groupId, Long actorUserId);
+
+  /**
+   * Query checks if a user is a member of the group. Returns false when the group does not exist or
+   * was deleted; repository failures are propagated rather than treated as an authorization result.
    */
   boolean isMember(Long groupId, Long userId);
 }

@@ -1,6 +1,7 @@
 package com.splitz.expense.governance;
 
 import com.splitz.expense.balance.FinancialLedgerEngine;
+import com.splitz.expense.dto.GroupBalanceResponseDTO;
 import com.splitz.expense.exception.ResourceNotFoundException;
 import com.splitz.expense.exception.UnauthorizedException;
 import com.splitz.expense.model.Group;
@@ -38,7 +39,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
   @Override
   public void assertIsMember(Long groupId, Long userId) {
-    getGroupWithMembers(groupId);
+    getActiveGroup(groupId);
     if (splitzAuthorizer.isAdmin()) {
       return;
     }
@@ -50,7 +51,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
   @Override
   public void assertCanManageMembers(Long groupId, Long actorUserId) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = getActiveGroup(groupId);
     if (splitzAuthorizer.isAdmin()) {
       return;
     }
@@ -70,7 +71,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
   @Override
   public void assertCanEditExpense(Long groupId, Long actorUserId, Long expenseCreatorUserId) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = getActiveGroup(groupId);
     if (splitzAuthorizer.isAdmin()) {
       return;
     }
@@ -95,7 +96,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   @Override
   public void assertCanChangeRole(
       Long groupId, Long actorUserId, Long targetUserId, GroupRole newRole) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = getActiveGroup(groupId);
 
     GroupMember targetMember =
         groupMemberRepository
@@ -128,7 +129,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
   @Override
   public void assertCanTransferOwnership(Long groupId, Long actorUserId, Long newOwnerUserId) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = getActiveGroup(groupId);
 
     if (!splitzAuthorizer.isAdmin() && !actorUserId.equals(group.getCreatedBy())) {
       throw new UnauthorizedException("Only the group owner can transfer ownership");
@@ -145,7 +146,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
 
   @Override
   public void assertCanRemoveMember(Long groupId, Long actorUserId, Long targetUserId) {
-    Group group = getGroupWithMembers(groupId);
+    Group group = getActiveGroup(groupId);
 
     // Target protection: The target must be a member
     GroupMember targetMember =
@@ -191,10 +192,10 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   @Override
   public void assertCanManageGroup(Long groupId, Long actorUserId) {
     if (splitzAuthorizer.isAdmin()) {
-      getGroupWithMembers(groupId);
+      getActiveGroup(groupId);
       return;
     }
-    getGroupWithMembers(groupId);
+    getActiveGroup(groupId);
     GroupMember member =
         groupMemberRepository
             .findByGroupIdAndUserId(groupId, actorUserId)
@@ -206,16 +207,40 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   }
 
   @Override
+  public void assertCanDeleteGroup(Long groupId, Long actorUserId) {
+    assertCanManageGroup(groupId, actorUserId);
+
+    // Judged on what the group's own balances show. Net balances alone would miss a circle of debts
+    // that cancels out on paper but that the group keeps apart, because it does not simplify debts
+    // or because someone in it opted out.
+    GroupBalanceResponseDTO ledger = financialLedgerEngine.getGroupBalances(groupId);
+    boolean settled =
+        ledger.getSimplifiedDebts().isEmpty()
+            && ledger.getBalances().stream()
+                .allMatch(member -> member.getBalance().compareTo(BigDecimal.ZERO) == 0);
+    if (!settled) {
+      throw new IllegalStateException("Cannot delete a group with open balances");
+    }
+
+    // A payment marked as paid already counts in the balances, but nobody has confirmed that the
+    // money arrived.
+    if (paymentRepository.existsByGroupIdAndStatusIn(groupId, UNCONFIRMED)) {
+      throw new IllegalStateException("Cannot delete a group with unconfirmed payments");
+    }
+  }
+
+  @Override
   public boolean isMember(Long groupId, Long userId) {
-    if (!groupRepository.existsById(groupId)) {
+    if (!groupRepository.existsByIdAndActiveTrue(groupId)) {
       return false;
     }
     return groupMemberRepository.existsByGroupIdAndUserId(groupId, userId);
   }
 
-  private Group getGroupWithMembers(Long groupId) {
+  private Group getActiveGroup(Long groupId) {
     return groupRepository
         .findById(groupId)
+        .filter(Group::isActive)
         .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
   }
 }

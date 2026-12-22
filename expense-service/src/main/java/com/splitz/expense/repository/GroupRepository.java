@@ -44,4 +44,6 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select g from Group g where g.id = :id")
   Optional<Group> findByIdWithLock(@Param("id") Long id);
+
+  boolean existsByIdAndActiveTrue(Long id);
 }

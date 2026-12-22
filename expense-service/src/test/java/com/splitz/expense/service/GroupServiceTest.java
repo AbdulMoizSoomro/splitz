@@ -1,7 +1,9 @@
 package com.splitz.expense.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -121,23 +123,28 @@ class GroupServiceTest {
   }
 
   @Test
-  void deleteGroup_WhenAdmin_ShouldSucceed() {
-    doNothing().when(groupGovernance).assertCanManageGroup(2L, 1L);
-    when(groupRepository.findById(2L)).thenReturn(Optional.of(group));
-    when(groupRepository.save(any(Group.class))).thenReturn(group);
+  void deleteGroup_WhenAllowed_ShouldDeactivateTheGroup() {
+    group.setActive(true);
+    when(groupRepository.findByIdWithLock(2L)).thenReturn(Optional.of(group));
 
     groupService.deleteGroup(2L, 1L);
 
-    verify(groupRepository).save(any(Group.class));
+    verify(groupGovernance).assertCanDeleteGroup(2L, 1L);
+    verify(groupRepository).save(group);
+    assertFalse(group.isActive());
   }
 
   @Test
-  void deleteGroup_Unauthorized_ShouldThrowException() {
-    doThrow(new UnauthorizedException("Only admins can perform this action"))
+  void deleteGroup_WhenRefused_ShouldKeepTheGroup() {
+    group.setActive(true);
+    when(groupRepository.findByIdWithLock(2L)).thenReturn(Optional.of(group));
+    doThrow(new IllegalStateException("Cannot delete a group with open balances"))
         .when(groupGovernance)
-        .assertCanManageGroup(2L, 5L);
-    when(groupRepository.findById(2L)).thenReturn(Optional.of(group));
+        .assertCanDeleteGroup(2L, 1L);
 
-    assertThrows(UnauthorizedException.class, () -> groupService.deleteGroup(2L, 5L));
+    assertThrows(IllegalStateException.class, () -> groupService.deleteGroup(2L, 1L));
+
+    assertTrue(group.isActive());
+    verify(groupRepository, never()).save(any(Group.class));
   }
 }

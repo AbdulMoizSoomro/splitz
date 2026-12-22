@@ -28,6 +28,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
   long countByGroupId(Long groupId);
 
+  boolean existsByGroupIdAndStatusIn(Long groupId, Collection<SettlementStatus> statuses);
+
   @Query(
       "SELECT p.payerId AS userId, p.groupId AS groupId, SUM(p.amount) AS total "
           + "FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.GROUP "

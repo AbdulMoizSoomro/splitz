@@ -4,16 +4,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.splitz.expense.balance.FinancialLedgerEngine;
+import com.splitz.expense.dto.BalanceDTO;
+import com.splitz.expense.dto.DebtDTO;
+import com.splitz.expense.dto.GroupBalanceResponseDTO;
 import com.splitz.expense.exception.ResourceNotFoundException;
 import com.splitz.expense.exception.UnauthorizedException;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupRole;
+import com.splitz.expense.model.SettlementStatus;
 import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,8 +99,16 @@ class GroupGovernanceTest {
   }
 
   @Test
+  void assertIsMember_WhenGroupWasDeleted_ShouldThrowResourceNotFound() {
+    group.setActive(false);
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+
+    assertThrows(ResourceNotFoundException.class, () -> groupGovernance.assertIsMember(1L, 100L));
+  }
+
+  @Test
   void isMember_WhenUserIsMember_ShouldReturnTrue() {
-    when(groupRepository.existsById(1L)).thenReturn(true);
+    when(groupRepository.existsByIdAndActiveTrue(1L)).thenReturn(true);
     when(groupMemberRepository.existsByGroupIdAndUserId(1L, 100L)).thenReturn(true);
 
     assertTrue(groupGovernance.isMember(1L, 100L));
@@ -103,7 +116,7 @@ class GroupGovernanceTest {
 
   @Test
   void isMember_WhenUserIsNotMember_ShouldReturnFalse() {
-    when(groupRepository.existsById(1L)).thenReturn(true);
+    when(groupRepository.existsByIdAndActiveTrue(1L)).thenReturn(true);
     when(groupMemberRepository.existsByGroupIdAndUserId(1L, 999L)).thenReturn(false);
 
     assertFalse(groupGovernance.isMember(1L, 999L));
@@ -111,7 +124,7 @@ class GroupGovernanceTest {
 
   @Test
   void isMember_WhenGroupNotFound_ShouldReturnFalse() {
-    when(groupRepository.existsById(1L)).thenReturn(false);
+    when(groupRepository.existsByIdAndActiveTrue(1L)).thenReturn(false);
 
     assertFalse(groupGovernance.isMember(1L, 100L));
   }
@@ -119,7 +132,7 @@ class GroupGovernanceTest {
   @Test
   void isMember_WhenRepositoryFails_ShouldPropagateFailure() {
     RuntimeException failure = new RuntimeException("database unavailable");
-    when(groupRepository.existsById(1L)).thenThrow(failure);
+    when(groupRepository.existsByIdAndActiveTrue(1L)).thenThrow(failure);
 
     assertSame(
         failure, assertThrows(RuntimeException.class, () -> groupGovernance.isMember(1L, 100L)));
@@ -591,5 +604,70 @@ class GroupGovernanceTest {
     when(groupMemberRepository.existsByGroupIdAndUserId(1L, 100L)).thenReturn(true);
 
     assertDoesNotThrow(() -> groupGovernance.assertCanTransferOwnership(1L, 999L, 100L));
+  }
+
+  // --- Slice 8: Group Deletion (assertCanDeleteGroup) ---
+
+  @Test
+  void assertCanDeleteGroup_WhenSettled_ShouldSucceed() {
+    givenGroupLedger(List.of(balance(100L, "0.00"), balance(200L, "0.00")), List.of());
+
+    assertDoesNotThrow(() -> groupGovernance.assertCanDeleteGroup(1L, 200L));
+  }
+
+  @Test
+  void assertCanDeleteGroup_WhenSomeoneHasABalance_ShouldThrowIllegalState() {
+    givenGroupLedger(List.of(balance(100L, "-0.01"), balance(200L, "0.01")), List.of());
+
+    IllegalStateException exception =
+        assertThrows(
+            IllegalStateException.class, () -> groupGovernance.assertCanDeleteGroup(1L, 200L));
+    assertEquals("Cannot delete a group with open balances", exception.getMessage());
+  }
+
+  @Test
+  void assertCanDeleteGroup_WhenDebtsCancelOutButStayApart_ShouldThrowIllegalState() {
+    givenGroupLedger(
+        List.of(balance(100L, "0.00"), balance(200L, "0.00")),
+        List.of(DebtDTO.builder().from(100L).to(200L).amount(BigDecimal.TEN).build()));
+
+    IllegalStateException exception =
+        assertThrows(
+            IllegalStateException.class, () -> groupGovernance.assertCanDeleteGroup(1L, 200L));
+    assertEquals("Cannot delete a group with open balances", exception.getMessage());
+  }
+
+  @Test
+  void assertCanDeleteGroup_WhenAPaymentIsUnconfirmed_ShouldThrowIllegalState() {
+    givenGroupLedger(List.of(balance(100L, "0.00"), balance(200L, "0.00")), List.of());
+    when(paymentRepository.existsByGroupIdAndStatusIn(
+            1L, List.of(SettlementStatus.PENDING, SettlementStatus.MARKED_PAID)))
+        .thenReturn(true);
+
+    IllegalStateException exception =
+        assertThrows(
+            IllegalStateException.class, () -> groupGovernance.assertCanDeleteGroup(1L, 200L));
+    assertEquals("Cannot delete a group with unconfirmed payments", exception.getMessage());
+  }
+
+  @Test
+  void assertCanDeleteGroup_WhenActorIsNotAnAdmin_ShouldThrowUnauthorized() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 100L)).thenReturn(Optional.of(member));
+
+    assertThrows(UnauthorizedException.class, () -> groupGovernance.assertCanDeleteGroup(1L, 100L));
+    verifyNoInteractions(financialLedgerEngine);
+  }
+
+  private void givenGroupLedger(List<BalanceDTO> balances, List<DebtDTO> debts) {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 200L)).thenReturn(Optional.of(admin));
+    when(financialLedgerEngine.getGroupBalances(1L))
+        .thenReturn(
+            GroupBalanceResponseDTO.builder().balances(balances).simplifiedDebts(debts).build());
+  }
+
+  private static BalanceDTO balance(Long userId, String amount) {
+    return BalanceDTO.builder().userId(userId).balance(new BigDecimal(amount)).build();
   }
 }

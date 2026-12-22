@@ -565,9 +565,12 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     Set<Long> friendGroupIds =
         friendMemberships.stream().map(m -> m.getGroup().getId()).collect(Collectors.toSet());
 
+    // A deleted group is settled and takes no payments, so it is no longer something they share.
     List<Long> sharedGroupIds =
         userMemberships.stream()
-            .map(m -> m.getGroup().getId())
+            .map(GroupMember::getGroup)
+            .filter(Group::isActive)
+            .map(Group::getId)
             .filter(friendGroupIds::contains)
             .distinct()
             .toList();
