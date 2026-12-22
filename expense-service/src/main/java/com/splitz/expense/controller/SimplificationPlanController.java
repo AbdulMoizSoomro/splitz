@@ -27,7 +27,7 @@ public class SimplificationPlanController {
       summary = "Get suggested settlement plan",
       description =
           "Computes a read-only debt simplification plan (Suggested Settlement Plan) for the"
-              + " group, honouring governance opt-outs and scope settings")
+              + " group from its own debts only, honouring governance opt-outs")
   @PreAuthorize("@security.isGroupMember(#groupId)")
   public ResponseEntity<DebtSimplificationPlanDTO> getPlan(@PathVariable("groupId") Long groupId) {
     return ResponseEntity.ok(planService.computePlan(groupId));

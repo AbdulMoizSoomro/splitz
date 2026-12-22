@@ -6,7 +6,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.splitz.expense.model.GroupSimplificationSettings;
-import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.repository.GroupSimplificationSettingsRepository;
 import java.util.Optional;
 import java.util.Set;
@@ -16,8 +15,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests that {@link GroupSimplificationSettingsService} is the single home for reading a group's
- * simplification settings — including the "enabled, INTRA_GROUP, no opt-outs" default — so the plan
- * flow reads the truth from here instead of rebuilding the default itself.
+ * simplification settings — including the "enabled, no opt-outs" default — so the plan flow reads
+ * the truth from here instead of rebuilding the default itself.
  */
 class GroupSimplificationSettingsServiceTest {
 
@@ -41,7 +40,6 @@ class GroupSimplificationSettingsServiceTest {
 
     assertThat(settings.getGroupId()).isEqualTo(GROUP_ID);
     assertThat(settings.isSimplificationEnabled()).isTrue();
-    assertThat(settings.getSimplificationScope()).isEqualTo(SimplificationScope.INTRA_GROUP);
     assertThat(settings.getOptOutUserIds()).isEmpty();
     verify(settingsRepository).findByGroupId(GROUP_ID);
   }
@@ -53,7 +51,6 @@ class GroupSimplificationSettingsServiceTest {
         GroupSimplificationSettings.builder()
             .groupId(GROUP_ID)
             .simplificationEnabled(false)
-            .simplificationScope(SimplificationScope.CROSS_GROUP)
             .optOutUserIds(Set.of(7L))
             .build();
     when(settingsRepository.findByGroupId(GROUP_ID)).thenReturn(Optional.of(persisted));

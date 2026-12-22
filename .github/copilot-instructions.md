@@ -41,6 +41,7 @@ Read the relevant ADR before touching these areas:
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
+| [0006](../docs/adr/0006-debt-simplification-stays-within-one-group.md) | Debt simplification stays within one group |
 
 ---
 
@@ -184,8 +185,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V21` (categories, groups, expenses, splits, settlements, activity log,
-  payments unification, replicated tables, simplification, user simplification preferences)
+- `expense-service` — `V1`–`V21` and `V23` (categories, groups, expenses, splits, settlements,
+  activity log, payments unification, replicated tables, simplification, user simplification
+  preferences, retired cross-group scope)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.
@@ -274,6 +276,8 @@ Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything e
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.
+- **Simplification stays within one group** — never add balances from other groups to a group's plan
+  (ADR 0006).
 
 ---
 

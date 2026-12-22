@@ -125,6 +125,22 @@ public class SimplificationSettingsIntegrationTest {
     assertThat(persisted.isSimplificationEnabled()).isFalse();
   }
 
+  /** A tab opened before the scope was removed still sends it with every click on the switch. */
+  @Test
+  void updateSettings_ignoresTheScopeOlderClientsStillSend() throws Exception {
+    Group g = createGroupWithMembers(100L, 200L);
+
+    mockMvc
+        .perform(
+            put("/groups/" + g.getId() + "/simplification-settings")
+                .header("Authorization", tokenFor(100L))
+                .contentType(APPLICATION_JSON)
+                .content("{\"simplificationEnabled\":false,\"simplificationScope\":\"RETIRED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.simplificationEnabled").value(false))
+        .andExpect(jsonPath("$.simplificationScope").doesNotExist());
+  }
+
   @Test
   void updateSettings_memberForbidden() throws Exception {
     Group g = createGroupWithMembers(100L, 200L);

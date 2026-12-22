@@ -38,8 +38,9 @@ public interface FinancialLedgerEngine {
   GroupBalanceResponseDTO getGroupBalances(Long groupId);
 
   /**
-   * Computes a read-only suggested settlement plan for the group, honoring governance opt-outs,
-   * account-level overrides, and scope settings.
+   * Computes a read-only suggested settlement plan for the group, honoring governance opt-outs and
+   * account-level overrides. Only debts inside the group count: what its members owe elsewhere
+   * never changes the plan (ADR 0006).
    */
   DebtSimplificationPlanDTO computeSimplificationPlan(Long groupId);
 
