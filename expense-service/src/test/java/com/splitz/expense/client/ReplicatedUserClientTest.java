@@ -22,7 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ReplicatedUserClientTest {
 
   @Mock private ReplicatedUserRepository replicatedUserRepository;
-  @Mock private WebClientUserClient fallbackUserClient;
+  @Mock private RestClientUserClient fallbackUserClient;
 
   @InjectMocks private ReplicatedUserClient replicatedUserClient;
 
@@ -49,7 +49,7 @@ class ReplicatedUserClientTest {
   }
 
   @Test
-  @DisplayName("Should fall back to WebClientUserClient on local miss and write through")
+  @DisplayName("Should fall back to RestClientUserClient on local miss and write through")
   void testGetUserById_WhenLocalCacheMiss_FetchesAndStoresLocally() {
     when(replicatedUserRepository.findById(99L)).thenReturn(Optional.empty());
 

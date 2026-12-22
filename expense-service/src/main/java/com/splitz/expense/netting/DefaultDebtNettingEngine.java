@@ -100,7 +100,6 @@ public class DefaultDebtNettingEngine implements DebtNettingEngine {
       if (settleAmount.compareTo(BigDecimal.ZERO) > 0) {
         SimplifiedDebtTransaction tx =
             SimplifiedDebtTransaction.builder()
-                .plan(plan)
                 .fromUserId(debtor.userId)
                 .fromUsername(nameMap.get(debtor.userId))
                 .toUserId(creditor.userId)

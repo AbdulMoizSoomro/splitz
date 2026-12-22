@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.splitz.expense.dto.CreateExpenseRequest;
@@ -18,6 +20,8 @@ import com.splitz.expense.exception.ResourceNotFoundException;
 import com.splitz.expense.exception.UnauthorizedException;
 import com.splitz.expense.governance.GroupGovernance;
 import com.splitz.expense.mapper.ExpenseMapper;
+import com.splitz.expense.mapper.ExpenseMapperImpl;
+import com.splitz.expense.mapper.ExpenseSplitMapperImpl;
 import com.splitz.expense.model.Category;
 import com.splitz.expense.model.Expense;
 import com.splitz.expense.model.ExpenseSplit;
@@ -30,6 +34,7 @@ import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +58,7 @@ class ExpenseServiceTest {
 
   @Mock private CategoryRepository categoryRepository;
 
-  @Mock private ExpenseMapper expenseMapper;
+  @Spy private ExpenseMapper expenseMapper = new ExpenseMapperImpl(new ExpenseSplitMapperImpl());
 
   @Spy
   private com.splitz.expense.calculator.ExpenseSplitEngine expenseSplitEngine =
@@ -480,6 +485,100 @@ class ExpenseServiceTest {
 
     assertNotNull(result);
     verify(expenseRepository).save(any(Expense.class));
+  }
+
+  @Test
+  void updateExpense_OmittedFieldsAndUnchangedCategory_RetainExistingValues() {
+    expense.setCurrency("USD");
+    expense.setExpenseDate(LocalDate.of(2026, 1, 1));
+    expense.setNotes("Original notes");
+    expense.setReceiptUrl("https://example.com/original-receipt");
+    UpdateExpenseRequest request =
+        UpdateExpenseRequest.builder().description("Updated Dinner").categoryId(1L).build();
+    when(expenseRepository.findById(1L)).thenReturn(Optional.of(expense));
+    when(expenseRepository.save(any(Expense.class))).thenReturn(expense);
+    when(expenseMapper.toDTO(expense)).thenReturn(expenseDTO);
+
+    expenseService.updateExpense(1L, request, 100L);
+
+    assertEquals("Updated Dinner", expense.getDescription());
+    assertEquals(new BigDecimal("60.00"), expense.getAmount());
+    assertEquals("USD", expense.getCurrency());
+    assertEquals(100L, expense.getPaidBy());
+    assertEquals(category, expense.getCategory());
+    assertEquals(LocalDate.of(2026, 1, 1), expense.getExpenseDate());
+    assertEquals("Original notes", expense.getNotes());
+    assertEquals("https://example.com/original-receipt", expense.getReceiptUrl());
+    verifyNoInteractions(categoryRepository, groupMemberRepository);
+  }
+
+  @Test
+  void updateExpense_AllFields_UpdatesValuesAndLogsOriginalSnapshot() {
+    expense.setCurrency("USD");
+    expense.setExpenseDate(LocalDate.of(2026, 1, 1));
+    expense.setNotes("Original notes");
+    expense.setReceiptUrl("https://example.com/original-receipt");
+    Category updatedCategory = Category.builder().id(2L).name("Travel").build();
+    UpdateExpenseRequest request =
+        UpdateExpenseRequest.builder()
+            .description("Updated Dinner")
+            .amount(new BigDecimal("90.00"))
+            .currency("EUR")
+            .paidBy(101L)
+            .categoryId(2L)
+            .expenseDate(LocalDate.of(2026, 2, 1))
+            .notes("")
+            .receiptUrl("https://example.com/updated-receipt")
+            .build();
+    when(expenseRepository.findById(1L)).thenReturn(Optional.of(expense));
+    when(categoryRepository.findById(2L)).thenReturn(Optional.of(updatedCategory));
+    when(groupMemberRepository.existsByGroupIdAndUserId(1L, 101L)).thenReturn(true);
+    when(expenseRepository.save(any(Expense.class))).thenReturn(expense);
+    when(expenseMapper.toDTO(expense)).thenReturn(expenseDTO);
+
+    expenseService.updateExpense(1L, request, 100L);
+
+    assertEquals("Updated Dinner", expense.getDescription());
+    assertEquals(new BigDecimal("90.00"), expense.getAmount());
+    assertEquals("EUR", expense.getCurrency());
+    assertEquals(101L, expense.getPaidBy());
+    assertEquals(updatedCategory, expense.getCategory());
+    assertEquals(LocalDate.of(2026, 2, 1), expense.getExpenseDate());
+    assertEquals("", expense.getNotes());
+    assertEquals("https://example.com/updated-receipt", expense.getReceiptUrl());
+    assertEquals(100L, expense.getLastModifiedBy());
+    ArgumentCaptor<Expense> originalCaptor = ArgumentCaptor.forClass(Expense.class);
+    verify(expenseActivityLogEngine)
+        .recordUpdated(
+            originalCaptor.capture(),
+            org.mockito.ArgumentMatchers.eq(expense),
+            org.mockito.ArgumentMatchers.eq(com.splitz.expense.activity.SplitChange.RECALCULATED),
+            org.mockito.ArgumentMatchers.eq(100L));
+    Expense original = originalCaptor.getValue();
+    assertEquals("Dinner", original.getDescription());
+    assertEquals(new BigDecimal("60.00"), original.getAmount());
+    assertEquals("USD", original.getCurrency());
+    assertEquals(100L, original.getPaidBy());
+    assertEquals(category, original.getCategory());
+    assertEquals(LocalDate.of(2026, 1, 1), original.getExpenseDate());
+    assertEquals("Original notes", original.getNotes());
+    assertEquals("https://example.com/original-receipt", original.getReceiptUrl());
+    verify(groupGovernance).assertCanEditExpense(1L, 100L, 100L);
+  }
+
+  @Test
+  void updateExpense_NonMemberPayer_RejectsBeforeSaving() {
+    UpdateExpenseRequest request = UpdateExpenseRequest.builder().paidBy(101L).build();
+    when(expenseRepository.findById(1L)).thenReturn(Optional.of(expense));
+    when(groupMemberRepository.existsByGroupIdAndUserId(1L, 101L)).thenReturn(false);
+
+    IllegalArgumentException exception =
+        assertThrows(
+            IllegalArgumentException.class, () -> expenseService.updateExpense(1L, request, 100L));
+
+    assertEquals("Payer must be a member of the group", exception.getMessage());
+    verify(expenseRepository, never()).save(any(Expense.class));
+    verifyNoInteractions(expenseActivityLogEngine);
   }
 
   @Test

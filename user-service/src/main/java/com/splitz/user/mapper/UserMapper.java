@@ -22,19 +22,6 @@ public interface UserMapper {
     return dto;
   }
 
-  default User toEntity(UserDTO userDTO) {
-    if (userDTO == null) {
-      return null;
-    }
-    User user = new User();
-    user.setId(userDTO.getId());
-    user.setUsername(userDTO.getUsername());
-    user.setEmail(userDTO.getEmail());
-    user.setFirstName(userDTO.getFirstName());
-    user.setLastName(userDTO.getLastName());
-    return user;
-  }
-
   default User toEntityWithPasswordEncoding(
       UserDTO userDTO, BCryptPasswordEncoder passwordEncoder) {
     if (userDTO == null) {

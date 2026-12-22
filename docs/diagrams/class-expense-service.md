@@ -32,7 +32,7 @@ classDiagram
 
     namespace Client_Layer {
         class UserClient
-        class WebClientUserClient
+        class RestClientUserClient
     }
 
     %% Detailed Class Definitions
@@ -203,7 +203,7 @@ classDiagram
     GroupService ..> UserClient : calls
     BalanceService ..> UserClient : calls
 
-    UserClient <|.. WebClientUserClient : implements
+    UserClient <|.. RestClientUserClient : implements
 
     Expense "1" *-- "*" ExpenseSplit
     Expense "*" -- "1" Group

@@ -39,4 +39,4 @@ sequenceDiagram
 - **Common Security Module**: Both services use the `common-security` library, which provides:
   - **JwtUtil**: For token generation (User Service) and validation (both).
   - **JwtRequestFilter**: A Spring Security filter that extracts and validates the JWT from the `Authorization` header.
-- **Token Propagation**: When the Expense Service needs to call the User Service, it uses a `WebClient` configured with an `ExchangeFilterFunction` to automatically attach the current user's JWT to the outgoing request.
+- **Token Propagation**: When the Expense Service needs to call the User Service, it uses a `RestClient` configured with a request interceptor to automatically attach the current user's JWT to the outgoing request.

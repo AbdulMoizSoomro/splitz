@@ -85,7 +85,7 @@ classDiagram
         class UserClient {
             <<interface>>
         }
-        class WebClientUserClient {
+        class RestClientUserClient {
         }
 
         %% Models
@@ -199,8 +199,8 @@ classDiagram
     BalanceService ..> FriendshipSettlementService : includes global settlements
 
     %% User client
-    UserClient <|.. WebClientUserClient : implements
-    WebClientUserClient --> UserClient
+    UserClient <|.. RestClientUserClient : implements
+    RestClientUserClient --> UserClient
 
     %% Strategy pattern
     SplitCalculator --> SplitStrategy : uses
@@ -251,7 +251,7 @@ classDiagram
 | **Controllers** | `ExpenseController`, `GroupController`, `BalanceController`, `SettlementController`, `CategoryController` |
 | **Services** | `ExpenseService`, `GroupService`, `BalanceService`, `SettlementService`, `CategoryService`, `FriendshipSettlementService`, `SplitCalculator` |
 | **Models** | `Group`, `GroupMember`, `GroupRole`, `Expense`, `ExpenseSplit`, `Settlement`, `SettlementStatus`, `FriendshipSettlement`, `Category`, `SplitType` |
-| **Client** | `UserClient` (interface), `WebClientUserClient` (WebClient implementation) |
+| **Client** | `UserClient` (interface), `RestClientUserClient` (RestClient implementation) |
 | **Strategy** | `SplitStrategy` (interface), `EqualSplitStrategy`, `ExactSplitStrategy`, `PercentageSplitStrategy`, `SharesSplitStrategy`, `AdjustmentSplitStrategy`, `RemainderHandler`, `SplitResult` |
 
 - Manages groups, expenses, settlements, and categories.
@@ -265,5 +265,5 @@ classDiagram
 
 1. **Strategy Pattern** – `SplitStrategy` with multiple concrete strategies for different split types.
 2. **Shared Security Module** – `SharedSecurityAuthorizer` is reused across services for consistent authorization logic.
-3. **Inter-Service Client** – `UserClient` / `WebClientUserClient` abstracts calls from `expense-service` to `user-service`.
+3. **Inter-Service Client** – `UserClient` / `RestClientUserClient` abstracts calls from `expense-service` to `user-service`.
 4. **Repository Abstraction** – Spring Data JPA repositories hide persistence details behind service layers.

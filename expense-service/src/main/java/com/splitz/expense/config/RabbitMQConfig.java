@@ -12,7 +12,6 @@ public class RabbitMQConfig {
 
   public static final String EXCHANGE_NAME = "splitz.events";
   public static final String USER_QUEUE_NAME = "expense.user.events";
-  public static final String FRIENDSHIP_QUEUE_NAME = "expense.friendship.events";
 
   @Bean
   public TopicExchange eventsExchange() {
@@ -25,17 +24,7 @@ public class RabbitMQConfig {
   }
 
   @Bean
-  public Queue friendshipQueue() {
-    return new Queue(FRIENDSHIP_QUEUE_NAME, true);
-  }
-
-  @Bean
   public Binding userBinding(Queue userQueue, TopicExchange eventsExchange) {
     return BindingBuilder.bind(userQueue).to(eventsExchange).with("user.*");
-  }
-
-  @Bean
-  public Binding friendshipBinding(Queue friendshipQueue, TopicExchange eventsExchange) {
-    return BindingBuilder.bind(friendshipQueue).to(eventsExchange).with("friendship.*");
   }
 }

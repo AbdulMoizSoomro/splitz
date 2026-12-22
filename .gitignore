@@ -98,6 +98,7 @@ coverage/
 skills-lock.json
 .gemini/
 conductor/
+opencode.json
 test-results/
 ci-lint.log
 ci-compile.log

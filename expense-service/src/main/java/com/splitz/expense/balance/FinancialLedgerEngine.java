@@ -1,6 +1,7 @@
 package com.splitz.expense.balance;
 
 import com.splitz.expense.dto.CounterpartyResponseDTO;
+import com.splitz.expense.dto.DebtSimplificationPlanDTO;
 import com.splitz.expense.dto.FriendBalanceResponseDTO;
 import com.splitz.expense.dto.GroupBalanceResponseDTO;
 import com.splitz.expense.dto.UserBalanceResponseDTO;
@@ -11,7 +12,7 @@ import java.util.Map;
 
 /**
  * Deep Financial Balance & Ledger Module: consolidates balance calculation, multi-group SQL
- * aggregations, and counterparty resolution behind a single seam.
+ * aggregations, debt netting, and counterparty resolution behind a single seam.
  */
 public interface FinancialLedgerEngine {
 
@@ -32,6 +33,12 @@ public interface FinancialLedgerEngine {
 
   /** Resolves member balance sheets and simplified group debts. */
   GroupBalanceResponseDTO getGroupBalances(Long groupId);
+
+  /**
+   * Computes a read-only suggested settlement plan for the group, honoring governance opt-outs,
+   * account-level overrides, and scope settings.
+   */
+  DebtSimplificationPlanDTO computeSimplificationPlan(Long groupId);
 
   /** Calculates a user's net balance within a specific group using financial aggregates. */
   BigDecimal calculateUserBalanceInGroup(Long userId, Long groupId);

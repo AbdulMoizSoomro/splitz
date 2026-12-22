@@ -30,6 +30,10 @@ Splitz is a microservices-based application.
 - **common-security**: Shared library for security configurations and utilities.
 - **frontend-user**: React/TypeScript web application for end-users to manage expenses, groups, and friends.
 
+`expense-service` keeps local user replicas from user events and fetches friendships from
+`user-service` through `UserClient`. Suggested Settlement Plans are computed on demand as
+in-memory values; they are never persisted.
+
 ## Environments
 
 - **Dev**: Local development environment. Services run independently. Backend services use H2 in-memory databases for speed and zero-setup.

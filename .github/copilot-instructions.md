@@ -56,9 +56,13 @@ Maven multi-module, parent [pom.xml](../pom.xml).
 | `frontend-user` | 5173 | React SPA; Vite proxies `/api/user` and `/api/expense` |
 
 Each service owns its data exclusively. `user-service` publishes domain events through a
-**transactional outbox** to RabbitMQ; `expense-service` consumes them via
-`UserEventListener`/`FriendshipEventListener` to maintain replicated user and friendship tables. This
-keeps expense-service reads local without weakening the service boundary.
+**transactional outbox** to RabbitMQ; `expense-service` consumes user events via
+`UserEventListener` to maintain replicated user profiles. Friendship queries use `UserClient`
+to read from `user-service`; there is no local friendship projection.
+
+When upgrading an existing RabbitMQ broker, retire the unused `expense.friendship.events`
+queue and its `friendship.*` binding separately; removing bean declarations leaves durable
+broker resources in place.
 
 ### expense-service domain seams
 
@@ -74,8 +78,8 @@ rule, find whether a seam already owns it:
 | `lifecycle.PaymentLifecycle` | `PENDING` → `MARKED_PAID` → `COMPLETED` transitions |
 | `activity.ExpenseActivityLogEngine` | Field-level diffs for collaborative editing |
 
-The Suggested Settlement Plan is **read-only**. It must never mutate expenses or splits — that is
-what keeps the audit trail intact.
+The Suggested Settlement Plan is **read-only** and computed in memory on demand. It is never
+persisted and must never mutate expenses or splits — that is what keeps the audit trail intact.
 
 ---
 
@@ -153,8 +157,8 @@ mvn -pl expense-service spring-boot:run -Dspring-boot.run.profiles=dev
 docker compose up -d --build
 ```
 
-The **dev profile uses H2**, which cannot deliver cross-service events. Anything relying on
-replicated user or friendship data needs the integrated stack.
+The **dev profile uses H2**. User event replication needs the integrated stack; user lookups
+have an HTTP fallback, and friendship queries use HTTP in both profiles.
 
 ---
 
