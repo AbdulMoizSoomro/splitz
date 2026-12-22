@@ -146,9 +146,10 @@ test.describe("[E2E] Social Discovery and Group Exit", () => {
       // Remove Friend now lives inside each connection card's three-dot menu.
       await pageOwner.getByLabel("More options").first().click();
       await pageOwner.getByTitle("Remove Friend").click();
-      // The member still shares the group, so they remain listed as a temporary connection
-      // rather than dropping out of the list entirely.
-      await expect(pageOwner.getByText(/no friends added yet/i)).toHaveCount(0);
+      // A non-friend stays listed only while there is a balance between them (CONTEXT.md, Temp
+      // Friend). This group has no expenses, so the member drops off. Waiting for the empty list
+      // also means the removal has finished before the next navigation.
+      await expect(pageOwner.getByText(/no friends added yet/i)).toBeVisible();
 
       // 8. Navigate back to the group — member is now a non-friend → Temp Friend badge
       await pageOwner.goto(groupUrl);
