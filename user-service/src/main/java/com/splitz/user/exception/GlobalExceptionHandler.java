@@ -66,8 +66,8 @@ public class GlobalExceptionHandler {
     ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
     problem.setTitle("Authentication Failed");
     problem.setDetail(ex.getMessage());
-    problem.setType(create("https://example.com/errors/authentication-failed"));
-    problem.setInstance(create(request.getRequestURI()));
+    problem.setType(URI.create("https://example.com/errors/authentication-failed"));
+    problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
 
