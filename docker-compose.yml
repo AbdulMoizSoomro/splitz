@@ -81,6 +81,15 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  demo-seed:
+    image: node:22-alpine
+    command: ["node", "/seed/seed.mjs"]
+    volumes:
+      - ./config/demo-data:/seed:ro
+    depends_on:
+      - user-service
+      - expense-service
+
   frontend-user:
     build:
       context: .
@@ -96,8 +105,8 @@ services:
       - ./frontend-user:/app
       - /app/node_modules
     depends_on:
-      - user-service
-      - expense-service
+      demo-seed:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:
