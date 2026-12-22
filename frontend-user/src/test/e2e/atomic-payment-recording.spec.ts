@@ -1,5 +1,5 @@
-import { expect, type Page } from "@playwright/test";
-import { test, authorization, payments, type Account } from "./helpers/payment-recording";
+import { expect, type Page, type APIRequestContext } from "@playwright/test";
+import { test, authorization, payments, type Account, type Scenario } from "./helpers/payment-recording";
 
 const PASSWORD = "Password123!";
 
@@ -9,6 +9,25 @@ async function login(page: Page, account: Account) {
   await page.locator("#password").fill(PASSWORD);
   await page.getByRole("button", { name: /login/i }).click();
   await expect(page).toHaveURL(/\/$/);
+}
+
+/** The payee pays for an outing in each shared Group, so the payer owes them in both. */
+async function seedSharedDebts(request: APIRequestContext, scenario: Scenario) {
+  const { payer, payee, groupA, groupB } = scenario;
+  for (const groupId of [groupA, groupB]) {
+    const response = await request.post(`/api/expense/groups/${groupId}/expenses`, {
+      headers: authorization(payee),
+      data: {
+        description: "Shared outing",
+        amount: 100,
+        currency: "USD",
+        paidBy: payee.id,
+        splitType: "EQUAL",
+        splits: [{ userId: payer.id }, { userId: payee.id }],
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
 }
 
 test.describe("Atomic Payment recording", () => {
@@ -92,21 +111,7 @@ test.describe("Atomic Payment recording", () => {
     scenario,
   }) => {
     const { payer, payee, groupA, groupB } = scenario;
-    for (const groupId of [groupA, groupB]) {
-      const response = await request.post(`/api/expense/groups/${groupId}/expenses`, {
-        headers: authorization(payee),
-        data: {
-          description: "Shared outing",
-          amount: 100,
-          currency: "USD",
-          paidBy: payee.id,
-          splitType: "EQUAL",
-          splits: [{ userId: payer.id }, { userId: payee.id }],
-        },
-      });
-      expect(response.status()).toBe(201);
-    }
-
+    await seedSharedDebts(request, scenario);
     await login(page, payer);
     await page.goto(`/friends/${payee.id}`);
     await expect(page.getByText("-100.00", { exact: true })).toBeVisible();
@@ -148,5 +153,37 @@ test.describe("Atomic Payment recording", () => {
       expect.objectContaining({ type: "GROUP", groupId: groupB, amount: 50, status: "COMPLETED" }),
       expect.objectContaining({ type: "DIRECT", groupId: null, amount: 20, status: "COMPLETED" }),
     ]));
+  });
+
+  test("the payment form reuses its key after losing the committed response", async ({ page, request, scenario }) => {
+    const { payer, payee } = scenario;
+    await seedSharedDebts(request, scenario);
+    await login(page, payer);
+    await page.goto(`/friends/${payee.id}`);
+    await expect(page.getByText("-100.00", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /settle debt/i }).click();
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("spinbutton").first().fill("120.00");
+
+    const keys: string[] = [];
+    await page.route("**/api/expense/settlements", async route => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      await route.abort("failed");
+    });
+    await modal.getByRole("button", { name: /save settlement/i }).click();
+    await expect(page.getByText("Failed to record settlement", { exact: true })).toBeVisible();
+    expect(await payments(request, scenario)).toHaveLength(3);
+    await page.unroute("**/api/expense/settlements");
+    const retried = page.waitForRequest(req => req.url().endsWith("/settlements") && req.method() === "POST");
+    await modal.getByRole("button", { name: /save settlement/i }).click();
+    const retry = await retried;
+    expect(keys[0]).toBeTruthy();
+    expect(retry.headers()["idempotency-key"]).toBe(keys[0]);
+    await expect(modal).toBeHidden();
+    expect(await payments(request, scenario)).toHaveLength(3);
+    await page.reload();
+    await expect(page.getByText("+20.00", { exact: true })).toBeVisible();
   });
 });

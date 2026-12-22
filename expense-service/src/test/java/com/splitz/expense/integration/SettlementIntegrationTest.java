@@ -59,6 +59,8 @@ public class SettlementIntegrationTest {
 
   @Autowired private PaymentService paymentService;
 
+  @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
   private Group group;
   private String payerToken;
   private String payeeToken;
@@ -608,5 +610,166 @@ public class SettlementIntegrationTest {
     Payment payment = paymentRepository.findById(paymentId).orElseThrow();
     assertThat(payment.getType()).isEqualTo(PaymentType.DIRECT);
     assertThat(payment.getGroupId()).isNull();
+  }
+
+  private String keyedPayment(
+      String path, String key, String token, CreateSettlementRequest request) throws Exception {
+    return mockMvc
+        .perform(
+            post(path)
+                .header("Authorization", token)
+                .header("Idempotency-Key", key)
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isCreated())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+  }
+
+  private CreateSettlementRequest directRequest(String amount) {
+    return CreateSettlementRequest.builder()
+        .payerId(payerId)
+        .payeeId(payeeId)
+        .amount(new BigDecimal(amount))
+        .build();
+  }
+
+  @Test
+  void aliasesReplayOriginalResponseAndNormalizeAmountScale() throws Exception {
+    String key = java.util.UUID.randomUUID().toString();
+    String original = keyedPayment("/settlements", key, payerToken, directRequest("50.0"));
+    long id = objectMapper.readTree(original).get("id").asLong();
+    mockMvc
+        .perform(put("/payments/" + id + "/confirm").header("Authorization", payeeToken))
+        .andExpect(status().isOk());
+    String replay = keyedPayment("/payments", key, payerToken, directRequest("50.00"));
+    assertThat(objectMapper.readTree(replay)).isEqualTo(objectMapper.readTree(original));
+    assertThat(paymentRepository.findAll()).hasSize(1);
+    assertThat(paymentRepository.findById(id).orElseThrow().getStatus())
+        .isEqualTo(SettlementStatus.COMPLETED);
+  }
+
+  @Test
+  void keysBelongToAuthenticatedActor() throws Exception {
+    String key = java.util.UUID.randomUUID().toString();
+    String first = keyedPayment("/payments/direct", key, payerToken, directRequest("10"));
+    String second = keyedPayment("/payments/direct", key, payeeToken, directRequest("10"));
+    assertThat(objectMapper.readTree(first).get("id"))
+        .isNotEqualTo(objectMapper.readTree(second).get("id"));
+    assertThat(paymentRepository.findAll()).hasSize(2);
+  }
+
+  @Test
+  void scopedEndpointsReplayButChangedScopeConflicts() throws Exception {
+    String key = java.util.UUID.randomUUID().toString();
+    String path = "/groups/" + group.getId() + "/payments";
+    String original = keyedPayment(path, key, payerToken, directRequest("10"));
+    assertThat(keyedPayment(path, key, payerToken, directRequest("10"))).isEqualTo(original);
+    mockMvc
+        .perform(
+            post("/payments/direct")
+                .header("Authorization", payerToken)
+                .header("Idempotency-Key", key)
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(directRequest("10"))))
+        .andExpect(status().isConflict());
+    assertThat(paymentRepository.findAll()).hasSize(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        " ",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      })
+  void invalidKeysDoNotCreatePayments(String key) throws Exception {
+    mockMvc
+        .perform(
+            post("/payments")
+                .header("Authorization", payerToken)
+                .header("Idempotency-Key", key)
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(directRequest("10"))))
+        .andExpect(status().isBadRequest());
+    assertThat(paymentRepository.findAll()).isEmpty();
+  }
+
+  @Test
+  void failedBatchReleasesItsKeyForRetry() throws Exception {
+    String key = java.util.UUID.randomUUID().toString();
+    var request = directRequest("20");
+    request.setAllocations(
+        List.of(
+            CreateSettlementRequest.Allocation.builder().amount(new BigDecimal("10")).build(),
+            CreateSettlementRequest.Allocation.builder()
+                .groupId(group.getId())
+                .amount(new BigDecimal("10"))
+                .build()));
+    groupMemberRepository.deleteAll(
+        groupMemberRepository.findAll().stream()
+            .filter(member -> member.getUserId().equals(payeeId))
+            .toList());
+    mockMvc
+        .perform(
+            post("/payments")
+                .header("Authorization", payerToken)
+                .header("Idempotency-Key", key)
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isForbidden());
+    assertThat(paymentRepository.findAll()).isEmpty();
+    groupMemberRepository.save(
+        GroupMember.builder().group(group).userId(payeeId).role(GroupRole.MEMBER).build());
+    String result = keyedPayment("/payments", key, payerToken, request);
+    assertThat(keyedPayment("/payments", key, payerToken, request)).isEqualTo(result);
+    assertThat(paymentRepository.findAll()).hasSize(2);
+  }
+
+  @Test
+  void concurrentRetryWaitsForUncommittedRecordingAndReplaysIt() throws Exception {
+    String key = java.util.UUID.randomUUID().toString();
+    var request = directRequest("10");
+    var recorded = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var retryStarted = new java.util.concurrent.CountDownLatch(1);
+    var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var first =
+          executor.submit(
+              () ->
+                  new org.springframework.transaction.support.TransactionTemplate(
+                          transactionManager)
+                      .execute(
+                          transaction -> {
+                            try {
+                              String response = keyedPayment("/payments", key, payerToken, request);
+                              recorded.countDown();
+                              if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                                throw new IllegalStateException("Commit gate timed out");
+                              return response;
+                            } catch (Exception ex) {
+                              throw new RuntimeException(ex);
+                            }
+                          }));
+      assertThat(recorded.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      var retry =
+          executor.submit(
+              () -> {
+                retryStarted.countDown();
+                return keyedPayment("/payments", key, payerToken, request);
+              });
+      assertThat(retryStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      assertThatThrownBy(() -> retry.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+          .isInstanceOf(java.util.concurrent.TimeoutException.class);
+      release.countDown();
+      assertThat(retry.get(10, java.util.concurrent.TimeUnit.SECONDS))
+          .isEqualTo(first.get(10, java.util.concurrent.TimeUnit.SECONDS));
+      assertThat(paymentRepository.findAll()).hasSize(1);
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+      assertThat(executor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    }
   }
 }

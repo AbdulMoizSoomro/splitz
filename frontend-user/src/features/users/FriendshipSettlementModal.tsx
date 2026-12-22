@@ -1,3 +1,4 @@
+import { usePaymentRecorder } from "../balances/usePaymentRecorder";
 import React, { useState, useEffect } from "react";
 import { Loader2, ChevronDown, ChevronUp, AlertCircle } from "lucide-react";
 import { AxiosError } from "axios";
@@ -11,7 +12,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { friendService } from "./friendService";
-import { settlementService } from "../balances/settlementService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { invalidations, bindInvalidations } from "../../lib/queryKeys";
@@ -84,13 +84,17 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
   const totalAllocated = validation.totalAllocated;
   const isAllocationValid = validation.isValid;
 
+  const paymentRecorder = usePaymentRecorder();
   const createMutation = useMutation({
     mutationFn: (data: {
       payerId: number;
       payeeId: number;
       amount: number;
       allocations?: { groupId: number | null; amount: number }[];
-    }) => settlementService.createSettlement(data),
+    }) => paymentRecorder.createSettlement(data, JSON.stringify({
+      currentUserId: currentUser.id, friendId: friend.id,
+      amount, type, isAllocating, allocations,
+    })),
     onSuccess: () => {
       invalidations.settlementMutated(invalidate, currentUser.id, friend.id);
       toast.success("Settlement recorded successfully");

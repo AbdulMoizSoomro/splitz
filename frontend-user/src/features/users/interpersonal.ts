@@ -1,3 +1,4 @@
+import { usePaymentRecorder } from "../balances/usePaymentRecorder";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../../lib/axios";
 import { useAuthStore } from "../../store/authStore";
@@ -317,13 +318,14 @@ export function useInterpersonalFriend(friendId: number) {
     },
   });
 
+  const paymentRecorder = usePaymentRecorder();
   const createSettlementMutation = useMutation({
     mutationFn: (data: {
       payerId: number;
       payeeId: number;
       amount: number;
       allocations?: { groupId: number; amount: number }[];
-    }) => settlementService.createSettlement(data),
+    }) => paymentRecorder.createSettlement(data),
     onSuccess: () => {
       invalidations.settlementMutated(invalidate, currentUserId, friendId);
     },

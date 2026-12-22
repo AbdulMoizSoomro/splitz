@@ -46,11 +46,9 @@ const ONE_BATCH = {
   directPayments: 1,
 };
 
-// Proposed contract: the authenticated caller supplies a stable Idempotency-Key for a Payment.
-// Completed retries replay the original result; changed payloads conflict (409). An overlapping
-// request may report 409 while the original is in progress, but must never create another batch.
-// These are ordinary failing tests until duplicate protection is implemented; do not mark them
-// as expected failures, since that would hide whether the required behavior is actually present.
+// The caller supplies a stable Idempotency-Key for each Payment attempt (ADR 0004). A completed
+// retry replays the original result, and a changed payload conflicts (409). An overlapping request
+// may report 409 while the original is in progress, but must never create another batch.
 test.describe("Payment retry and duplicate protection", () => {
   test("sending the same request twice with the same key saves one batch", async ({
     request,

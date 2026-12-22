@@ -1,3 +1,4 @@
+import { usePaymentRecorder } from "./usePaymentRecorder";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { settlementService } from "./settlementService";
 import { recordPayment, confirmPayment, isGlobalPayment } from "./settlement";
@@ -55,9 +56,10 @@ const GroupBalances = ({ groupId }: GroupBalancesProps) => {
     queryFn: () => settlementService.getSettlementsByGroup(groupId),
   });
 
+  const paymentRecorder = usePaymentRecorder();
   const createSettlementMutation = useMutation({
     mutationFn: (debt: { to: number; amount: number }) =>
-      recordPayment(settlementService, {
+      recordPayment(paymentRecorder, {
         payerId: currentUserId,
         payeeId: debt.to,
         amount: debt.amount,

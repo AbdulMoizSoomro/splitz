@@ -16,6 +16,7 @@ import com.splitz.expense.dto.SettlementDTO;
 import com.splitz.expense.mapper.PaymentMapper;
 import com.splitz.expense.model.Payment;
 import com.splitz.expense.model.SettlementStatus;
+import com.splitz.expense.service.PaymentRecordingService;
 import com.splitz.expense.service.PaymentService;
 import com.splitz.security.JwtRequestFilter;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
@@ -40,6 +41,8 @@ class SettlementControllerTest {
   @Autowired private ObjectMapper objectMapper;
 
   @MockBean private PaymentService paymentService;
+
+  @MockBean private PaymentRecordingService paymentRecordingService;
 
   @MockBean private PaymentMapper paymentMapper;
 
@@ -85,7 +88,7 @@ class SettlementControllerTest {
             .amount(new BigDecimal("50.00"))
             .build();
 
-    when(paymentService.recordPayments(any())).thenReturn(List.of(payment));
+    when(paymentRecordingService.recordPayments(any(), any())).thenReturn(settlementDTO);
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc
@@ -108,7 +111,7 @@ class SettlementControllerTest {
             .amount(new BigDecimal("50.00"))
             .build();
 
-    when(paymentService.recordDirectPayment(any())).thenReturn(payment);
+    when(paymentRecordingService.recordDirectPayment(any(), any())).thenReturn(settlementDTO);
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc
@@ -182,7 +185,7 @@ class SettlementControllerTest {
                         .build()))
             .build();
 
-    when(paymentService.recordPayments(any())).thenReturn(List.of(payment));
+    when(paymentRecordingService.recordPayments(any(), any())).thenReturn(settlementDTO);
     when(paymentMapper.toSettlementDTO(any())).thenReturn(settlementDTO);
 
     mockMvc

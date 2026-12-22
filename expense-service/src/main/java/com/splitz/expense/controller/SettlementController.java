@@ -5,6 +5,7 @@ import com.splitz.expense.dto.SettlementDTO;
 import com.splitz.expense.dto.UpdateSettlementRequest;
 import com.splitz.expense.mapper.PaymentMapper;
 import com.splitz.expense.model.Payment;
+import com.splitz.expense.service.PaymentRecordingService;
 import com.splitz.expense.service.PaymentService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SettlementController {
 
   private final PaymentService paymentService;
+  private final PaymentRecordingService paymentRecordingService;
   private final PaymentMapper paymentMapper;
 
   @PostMapping({"/settlements", "/payments"})
@@ -32,26 +35,30 @@ public class SettlementController {
           + " @splitzAuthorizer.isSelfOrAdmin(#request.payerId) ||"
           + " @splitzAuthorizer.isSelfOrAdmin(#request.payeeId)")
   public ResponseEntity<SettlementDTO> createSettlement(
-      @Valid @RequestBody CreateSettlementRequest request) {
-    Payment payment = paymentService.recordPayments(request).getFirst();
-    return ResponseEntity.status(HttpStatus.CREATED).body(paymentMapper.toSettlementDTO(payment));
+      @Valid @RequestBody CreateSettlementRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) String requestKey) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(paymentRecordingService.recordPayments(request, requestKey));
   }
 
   @PostMapping("/groups/{groupId}/payments")
   @PreAuthorize("@security.isGroupMember(#groupId)")
   public ResponseEntity<SettlementDTO> createGroupPayment(
-      @PathVariable("groupId") Long groupId, @Valid @RequestBody CreateSettlementRequest request) {
-    Payment payment = paymentService.recordGroupPayment(groupId, request);
-    return ResponseEntity.status(HttpStatus.CREATED).body(paymentMapper.toSettlementDTO(payment));
+      @PathVariable("groupId") Long groupId,
+      @Valid @RequestBody CreateSettlementRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) String requestKey) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(paymentRecordingService.recordGroupPayment(groupId, request, requestKey));
   }
 
   @PostMapping("/payments/direct")
   @PreAuthorize(
       "@splitzAuthorizer.isSelfOrAdmin(#request.payerId) || @splitzAuthorizer.isSelfOrAdmin(#request.payeeId)")
   public ResponseEntity<SettlementDTO> createDirectPayment(
-      @Valid @RequestBody CreateSettlementRequest request) {
-    Payment payment = paymentService.recordDirectPayment(request);
-    return ResponseEntity.status(HttpStatus.CREATED).body(paymentMapper.toSettlementDTO(payment));
+      @Valid @RequestBody CreateSettlementRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) String requestKey) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(paymentRecordingService.recordDirectPayment(request, requestKey));
   }
 
   @GetMapping({"/settlements/{id}", "/payments/{id}"})
