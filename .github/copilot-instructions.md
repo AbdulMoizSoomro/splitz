@@ -73,7 +73,7 @@ rule, find whether a seam already owns it:
 
 | Seam | Owns |
 |------|------|
-| `governance.GroupGovernance` | Membership authority and the Settled Membership Invariant |
+| `governance.GroupGovernance` | Membership authority, ownership, group deletion and the Settled Membership Invariant |
 | `calculator.ExpenseSplitEngine` | Split maths for all five split types, remainder distribution |
 | `balance.FinancialLedgerEngine` | Ledger aggregation, pushed down to the database |
 | `netting.DebtNettingEngine` | Greedy net-balance matching for the Suggested Settlement Plan |
@@ -237,9 +237,9 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 573 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 327 |
-| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 61 |
+| Backend (all modules) | `mvn verify` | 621 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 345 |
+| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 65 |
 
 When running backend tests, filter the output to keep it readable:
 
@@ -280,6 +280,8 @@ push to `main` skips the chain for docs-only changes (`**/*.md`, `docs/**`).
 - **Ownership Invariant** — a group always has exactly one `OWNER`; transfer before leaving.
 - **Settled Membership Invariant** — no leaving or removal while holding a non-zero balance or a
   pending settlement.
+- **Group money lock** — call `GroupRepository.lockForMoneyChange` before checking or writing anything
+  that adds or changes an expense or payment in a group (ADR 0002).
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.

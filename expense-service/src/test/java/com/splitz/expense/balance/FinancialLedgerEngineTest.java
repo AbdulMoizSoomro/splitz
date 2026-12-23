@@ -100,8 +100,8 @@ class FinancialLedgerEngineTest {
     @DisplayName("aggregates counterparty across multiple groups and enriches with user details")
     void aggregatesCounterpartyAcrossGroups() {
       Long userId = 1L;
-      Group tripGroup = Group.builder().id(10L).name("Trip").build();
-      Group flatGroup = Group.builder().id(20L).name("Flat").build();
+      Group tripGroup = Group.builder().id(10L).name("Trip").active(true).build();
+      Group flatGroup = Group.builder().id(20L).name("Flat").active(true).build();
 
       GroupMember m1Trip = GroupMember.builder().id(101L).group(tripGroup).userId(userId).build();
       GroupMember m1Flat = GroupMember.builder().id(102L).group(flatGroup).userId(userId).build();
@@ -186,8 +186,8 @@ class FinancialLedgerEngineTest {
     @DisplayName("filters out counterparties whose net balance cancels to zero")
     void filtersOutZeroBalanceCounterparties() {
       Long userId = 1L;
-      Group tripGroup = Group.builder().id(10L).name("Trip").build();
-      Group flatGroup = Group.builder().id(20L).name("Flat").build();
+      Group tripGroup = Group.builder().id(10L).name("Trip").active(true).build();
+      Group flatGroup = Group.builder().id(20L).name("Flat").active(true).build();
 
       GroupMember m1Trip = GroupMember.builder().id(101L).group(tripGroup).userId(userId).build();
       GroupMember m1Flat = GroupMember.builder().id(102L).group(flatGroup).userId(userId).build();
@@ -242,7 +242,7 @@ class FinancialLedgerEngineTest {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
 
-      Group group = Group.builder().id(groupId).name("Group 1").build();
+      Group group = Group.builder().id(groupId).name("Group 1").active(true).build();
       GroupMember member1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember member2 = GroupMember.builder().userId(2L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(member1, member2));
@@ -291,7 +291,7 @@ class FinancialLedgerEngineTest {
                   .simplificationEnabled(false)
                   .build());
 
-      Group group = Group.builder().id(groupId).name("Group 1").build();
+      Group group = Group.builder().id(groupId).name("Group 1").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
       GroupMember m3 = GroupMember.builder().userId(3L).group(group).build();
@@ -370,7 +370,7 @@ class FinancialLedgerEngineTest {
       Long userId = 1L;
       Long friendId = 2L;
 
-      Group group = Group.builder().id(10L).name("Shared Group").build();
+      Group group = Group.builder().id(10L).name("Shared Group").active(true).build();
       GroupMember memberUser = GroupMember.builder().userId(userId).group(group).build();
       GroupMember memberFriend = GroupMember.builder().userId(friendId).group(group).build();
 
@@ -408,7 +408,7 @@ class FinancialLedgerEngineTest {
     void computesSimplificationPlanSuccessfully() {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
-      Group group = Group.builder().id(groupId).name("Test Group").build();
+      Group group = Group.builder().id(groupId).name("Test Group").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1, m2));
@@ -462,7 +462,7 @@ class FinancialLedgerEngineTest {
                   .simplificationEnabled(false)
                   .build());
 
-      Group group = Group.builder().id(groupId).name("Test Group").build();
+      Group group = Group.builder().id(groupId).name("Test Group").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1));
 
@@ -478,7 +478,7 @@ class FinancialLedgerEngineTest {
     void honorsAccountOptOutOverride() {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
-      Group group = Group.builder().id(groupId).name("Group 10").build();
+      Group group = Group.builder().id(groupId).name("Group 10").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
 

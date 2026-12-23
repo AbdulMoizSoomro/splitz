@@ -10,11 +10,12 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { TabsContent } from "@/components/ui/tabs";
-import { UserPlus, MoreVertical, LogOut } from "lucide-react";
+import { UserPlus, MoreVertical, LogOut, Trash2 } from "lucide-react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { formatMoney } from "../../../lib/money";
 import type { Group } from "../../../types/group";
 import type { GroupGovernance } from "../membershipGating";
+import type { PendingGroupAction } from "../useGroupMembership";
 import type { User } from "../../../types/user";
 import type { GroupBalanceResponse } from "../../../types/group";
 import type { UseMutationResult } from "@tanstack/react-query";
@@ -30,6 +31,7 @@ interface GroupMembersTabProps {
   onOpenAddMemberModal: () => void;
   onRoleUpdate: (userId: number, role: "ADMIN" | "MEMBER") => void;
   onOpenLeaveModal: () => void;
+  onRequestAction: (action: PendingGroupAction) => void;
   updateRoleMutationPending: boolean;
   updateGroupMutation: UseMutationResult<
     Group,
@@ -49,6 +51,7 @@ export function GroupMembersTab({
   onOpenAddMemberModal,
   onRoleUpdate,
   onOpenLeaveModal,
+  onRequestAction,
   updateRoleMutationPending,
   updateGroupMutation,
 }: GroupMembersTabProps) {
@@ -95,6 +98,10 @@ export function GroupMembersTab({
                     : (["Member", "member"] as const);
 
               const isCurrentUser = member.userId === userId;
+              // Judged on authority alone. Whether they are settled up is for the dialog to explain.
+              const canRemove =
+                !isCurrentUser && governance.canRemoveMember(member.userId, member.role).allowed;
+              const canManageRole = governance.canManageRoleFor(member.userId);
               const isFriend = friends?.some((f) => f.id === member.userId);
               const isTempFriend = !isCurrentUser && friends && !isFriend;
 
@@ -139,7 +146,7 @@ export function GroupMembersTab({
 
               return (
                 <div
-                  key={member.id}
+                  key={member.userId}
                   className="flex items-center justify-between py-3 first:pt-0 last:pb-0"
                 >
                   {isCurrentUser ? (
@@ -160,16 +167,24 @@ export function GroupMembersTab({
                     )}
                     <Badge variant={roleVariant}>{roleLabel}</Badge>
 
-                    {/* Role Management Dropdown */}
-                    {governance.canManageRoleFor(member.userId) && (
+                    {(canManageRole || canRemove) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-10"
-                          aria-label="Manage role"
+                          aria-label={`Manage ${displayName}`}
                         >
                           <MoreVertical size={16} />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        <DropdownMenuContent align="end" className="w-48">
+                          {governance.canTransferOwnershipTo(member.userId) && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                onRequestAction({ type: "TRANSFER", userId: member.userId })
+                              }
+                            >
+                              Make owner
+                            </DropdownMenuItem>
+                          )}
                           {member.role === "ADMIN" &&
                             governance.canDemoteMember(member.userId) && (
                               <DropdownMenuItem
@@ -192,6 +207,16 @@ export function GroupMembersTab({
                                 Promote to Admin
                               </DropdownMenuItem>
                             )}
+                          {canRemove && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                onRequestAction({ type: "REMOVE", userId: member.userId })
+                              }
+                            >
+                              Remove from group
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
@@ -256,10 +281,18 @@ export function GroupMembersTab({
         </Card>
       )}
 
-      <Button variant="destructive" onClick={onOpenLeaveModal}>
-        <LogOut aria-hidden />
-        <span>Leave Group</span>
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button variant="destructive" onClick={onOpenLeaveModal}>
+          <LogOut aria-hidden />
+          <span>Leave Group</span>
+        </Button>
+        {currentUserRole === "OWNER" && (
+          <Button variant="destructive" onClick={() => onRequestAction({ type: "DELETE" })}>
+            <Trash2 aria-hidden />
+            <span>Delete group</span>
+          </Button>
+        )}
+      </div>
     </TabsContent>
   );
 }

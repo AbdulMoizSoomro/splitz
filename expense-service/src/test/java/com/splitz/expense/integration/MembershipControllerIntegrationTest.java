@@ -136,6 +136,34 @@ public class MembershipControllerIntegrationTest {
   }
 
   @Test
+  void removeMember_ByAPlainMember_followsTheGroupSetting() throws Exception {
+    Group g =
+        Group.builder()
+            .name("G1")
+            .createdBy(100L)
+            .active(true)
+            .allowMembersToManageMembers(false)
+            .build();
+    g.addMember(GroupMember.builder().userId(100L).role(GroupRole.ADMIN).build());
+    g.addMember(GroupMember.builder().userId(200L).role(GroupRole.MEMBER).build());
+    g.addMember(GroupMember.builder().userId(300L).role(GroupRole.MEMBER).build());
+    Group saved = groupRepository.save(g);
+    String member300 = "/groups/" + saved.getId() + "/members/300";
+
+    mockMvc
+        .perform(delete(member300).header("Authorization", tokenFor(200L)))
+        .andExpect(status().isForbidden());
+
+    saved.setAllowMembersToManageMembers(true);
+    groupRepository.save(saved);
+
+    mockMvc
+        .perform(delete(member300).header("Authorization", tokenFor(200L)))
+        .andExpect(status().isNoContent());
+    assertThat(groupMemberRepository.findByGroupIdAndUserId(saved.getId(), 300L)).isEmpty();
+  }
+
+  @Test
   void updateMemberRole_OwnerDemotesAdmin_succeeds() throws Exception {
     Group g = Group.builder().name("G1").createdBy(100L).active(true).build();
     g.addMember(GroupMember.builder().userId(100L).role(GroupRole.ADMIN).build());

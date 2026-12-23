@@ -17,7 +17,7 @@ import { expenseService } from "../expenses/expenseService";
 import { categoryService } from "../expenses/categoryService";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import type { Group } from "../../types/group";
+import type { Group, GroupBalanceResponse } from "../../types/group";
 
 let queryClient: QueryClient;
 
@@ -48,6 +48,15 @@ const mockGroup: Group = {
   allowMembersToEditExpenses: true,
   createdAt: "2025-01-01T10:00:00Z",
   updatedAt: "2025-01-01T10:00:00Z",
+};
+
+const groupOwnedBySomeoneElse: Group = {
+  ...mockGroup,
+  createdBy: 2,
+  members: [
+    { id: 1, userId: 1, role: "MEMBER", joinedAt: "2025-01-01T10:00:00Z" },
+    { id: 2, userId: 2, role: "ADMIN", joinedAt: "2025-01-01T10:00:00Z" },
+  ],
 };
 
 describe("GroupDetails", () => {
@@ -151,7 +160,7 @@ describe("GroupDetails", () => {
   });
 
   it("shows confirmation modal when clicking leave group button", async () => {
-    vi.mocked(groupService.getGroup).mockResolvedValue(mockGroup);
+    vi.mocked(groupService.getGroup).mockResolvedValue(groupOwnedBySomeoneElse);
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -177,7 +186,7 @@ describe("GroupDetails", () => {
   });
 
   it("calls removeMember and redirects to groups list when confirmed", async () => {
-    vi.mocked(groupService.getGroup).mockResolvedValue(mockGroup);
+    vi.mocked(groupService.getGroup).mockResolvedValue(groupOwnedBySomeoneElse);
     vi.mocked(groupService.removeMember).mockResolvedValue();
 
     render(
@@ -465,7 +474,7 @@ describe("GroupDetails", () => {
     fireEvent.click(membersTab);
 
     await screen.findByText("Member User");
-    const dropdownTrigger = screen.getByLabelText("Manage role");
+    const dropdownTrigger = screen.getByLabelText("Manage Member User");
     fireEvent.click(dropdownTrigger);
 
     const promoteButton = await screen.findByText("Promote to Admin");
@@ -528,43 +537,174 @@ describe("GroupDetails", () => {
     });
   });
 
-  it("blocks owner from leaving multi-member group without transferring ownership", async () => {
-    const multiMemberGroup: Group = {
+  describe("ways out of a group", () => {
+    const sharedGroup: Group = {
       ...mockGroup,
-      createdBy: 1,
       members: [
         { id: 1, userId: 1, role: "ADMIN", joinedAt: "2025-01-01T10:00:00Z" },
-        { id: 2, userId: 2, role: "MEMBER", joinedAt: "2025-01-01T10:00:00Z" },
+        { id: 2, userId: 2, role: "ADMIN", joinedAt: "2025-01-01T10:00:00Z" },
+        { id: 3, userId: 3, role: "MEMBER", joinedAt: "2025-01-01T10:00:00Z" },
       ],
     };
-    vi.mocked(groupService.getGroup).mockResolvedValue(multiMemberGroup);
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/groups/1"]}>
-          <Routes>
-            <Route path="/groups/:id" element={<GroupDetails />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    const openMembers = async (group: Group) => {
+      vi.mocked(groupService.getGroup).mockResolvedValue(group);
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/groups/1?tab=members"]}>
+            <Routes>
+              <Route path="/groups/:id" element={<GroupDetails />} />
+              <Route path="/groups" element={<p>Groups page</p>} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      await screen.findByRole("button", { name: /leave group/i });
+    };
+    const signInAs = (id: string) =>
+      mockUseAuthStore.mockReturnValue({ user: { id, username: "someone" } });
+    const openMenuOf = async (name: string) =>
+      fireEvent.click(await screen.findByLabelText(`Manage ${name}`));
+    const balances = (memberBalance: number) => ({
+      groupId: 1,
+      balances: [
+        { userId: 1, balance: -memberBalance },
+        { userId: 3, balance: memberBalance },
+      ] as GroupBalanceResponse["balances"],
+      simplifiedDebts: [],
+    });
 
-    const membersTab = await screen.findByRole("button", { name: /members/i });
-    fireEvent.click(membersTab);
+    it("lets an owner name a successor and leave in one go", async () => {
+      vi.mocked(groupService.transferOwnership).mockResolvedValue({ ...sharedGroup, createdBy: 3 });
+      vi.mocked(groupService.removeMember).mockResolvedValue();
+      await openMembers(sharedGroup);
+      fireEvent.click(screen.getByRole("button", { name: /leave group/i }));
 
-    await screen.findByText("Leave Group");
-    fireEvent.click(screen.getByText("Leave Group"));
+      const dialog = screen.getByRole("dialog");
+      const leave = await within(dialog).findByRole("button", { name: "Transfer and leave" });
+      expect(leave).toBeDisabled();
+      await within(dialog).findByRole("option", { name: "Member User" });
+      fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "3" } });
+      fireEvent.click(leave);
 
-    await waitFor(() => {
-      const modal = screen.getByRole("dialog");
+      expect(await screen.findByText("Groups page")).toBeInTheDocument();
+      expect(groupService.transferOwnership).toHaveBeenCalledWith(1, 3);
+      expect(groupService.removeMember).toHaveBeenCalledWith(1, 1);
+    });
+
+    it("does not leave when the transfer is refused", async () => {
+      vi.mocked(groupService.transferOwnership).mockRejectedValue(new Error("refused"));
+      await openMembers(sharedGroup);
+      fireEvent.click(screen.getByRole("button", { name: /leave group/i }));
+      const dialog = screen.getByRole("dialog");
+      await within(dialog).findByRole("option", { name: "Member User" });
+      fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "3" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Transfer and leave" }));
+
+      await waitFor(() => expect(groupService.getGroup).toHaveBeenCalledTimes(2));
+      expect(groupService.removeMember).not.toHaveBeenCalled();
+    });
+
+    it("offers an owner who is alone to delete the group instead", async () => {
+      vi.mocked(groupService.deleteGroup).mockResolvedValue();
+      await openMembers(mockGroup);
+      fireEvent.click(screen.getByRole("button", { name: /leave group/i }));
+      fireEvent.click(
+        await within(screen.getByRole("dialog")).findByRole("button", { name: "Delete group" }),
+      );
+
+      const confirmation = screen.getByRole("dialog");
+      expect(within(confirmation).getByText("Delete Test Group?")).toBeInTheDocument();
+      fireEvent.click(within(confirmation).getByRole("button", { name: "Delete group" }));
+      expect(await screen.findByText("Groups page")).toBeInTheDocument();
+      expect(groupService.deleteGroup).toHaveBeenCalledWith(1);
+    });
+
+    it("transfers ownership from the member menu after a confirmation", async () => {
+      vi.mocked(groupService.transferOwnership).mockResolvedValue({ ...sharedGroup, createdBy: 3 });
+      await openMembers(sharedGroup);
+      await openMenuOf("Member User");
+      fireEvent.click(screen.getByText("Make owner"));
+      expect(groupService.transferOwnership).not.toHaveBeenCalled();
+
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Make owner" }),
+      );
+      await waitFor(() => expect(groupService.transferOwnership).toHaveBeenCalledWith(1, 3));
+    });
+
+    it("keeps ownership and deletion away from an admin who is not the owner", async () => {
+      signInAs("2");
+      await openMembers(sharedGroup);
+      await openMenuOf("Member User");
+
+      expect(screen.getByText("Remove from group")).toBeInTheDocument();
+      expect(screen.queryByText("Make owner")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Delete group" })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Manage Owner User")).not.toBeInTheDocument();
+    });
+
+    it("lets a plain member remove another only while the group allows it", async () => {
+      signInAs("4");
+      const withMember4: Group = {
+        ...sharedGroup,
+        members: [
+          ...sharedGroup.members,
+          { id: 4, userId: 4, role: "MEMBER", joinedAt: "2025-01-01T10:00:00Z" },
+        ],
+      };
+      await openMembers(withMember4);
+      expect(await screen.findByLabelText("Manage Member User")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Manage Admin User")).not.toBeInTheDocument();
+      cleanup();
+      queryClient.clear();
+
+      await openMembers({ ...withMember4, allowMembersToManageMembers: false });
+      await screen.findByText("Member User");
+      expect(screen.queryByLabelText(/^Manage /)).not.toBeInTheDocument();
+    });
+
+    it("removes a settled member after a confirmation", async () => {
+      vi.mocked(groupService.removeMember).mockResolvedValue();
+      await openMembers(sharedGroup);
+      await openMenuOf("Member User");
+      fireEvent.click(screen.getByText("Remove from group"));
+      const remove = within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" });
+      await waitFor(() => expect(remove).toBeEnabled());
+      fireEvent.click(remove);
+
+      await waitFor(() => expect(groupService.removeMember).toHaveBeenCalledWith(1, 3));
+    });
+
+    it.each([
+      ["someone owes money", () => vi.mocked(groupService.getBalances).mockResolvedValue(balances(5))],
+      ["the balances did not load", () => vi.mocked(groupService.getBalances).mockRejectedValue(new Error())],
+    ])("allows neither removal nor deletion when %s", async (_, arrange) => {
+      arrange();
+      await openMembers(sharedGroup);
+
+      await openMenuOf("Member User");
+      fireEvent.click(screen.getByText("Remove from group"));
+      expect(await within(screen.getByRole("dialog")).findByText(/balance/i)).toBeInTheDocument();
       expect(
-        within(modal).getByText(
-          /must transfer ownership to another member before leaving/i,
-        ),
-      ).toBeInTheDocument();
-      expect(
-        within(modal).getByRole("button", { name: /^leave group$/i }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }),
       ).toBeDisabled();
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete group" }));
+      expect(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Delete group" }),
+      ).toBeDisabled();
+    });
+
+    it("stops showing a group that was deleted while the page was open", async () => {
+      await openMembers(sharedGroup);
+      vi.mocked(groupService.getGroup).mockRejectedValue(
+        new AxiosError("gone", undefined, undefined, undefined, { status: 404 } as AxiosResponse),
+      );
+      await queryClient.invalidateQueries({ queryKey: ["group", 1] });
+
+      expect(await screen.findByText("Group not found")).toBeInTheDocument();
     });
   });
 
@@ -598,7 +738,7 @@ describe("GroupDetails", () => {
     fireEvent.click(membersTab);
 
     // Current user is userId=2 ("You"), who is an ADMIN (not owner).
-    const dropdownTrigger = await screen.findByLabelText("Manage role");
+    const dropdownTrigger = await screen.findByLabelText("Manage You");
     fireEvent.click(dropdownTrigger);
 
     const demoteButton = await screen.findByText("Demote to Member");

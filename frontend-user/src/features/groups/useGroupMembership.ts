@@ -6,8 +6,14 @@ import { groupService } from "./groupService";
 import { friendService } from "../users/friendService";
 import { useDisplayNames } from "../../hooks/useDisplayName";
 import { queryKeys } from "../../lib/queryKeys";
+import { refusalReason } from "../../lib/errors";
 import { toast } from "sonner";
 import type { Group } from "../../types/group";
+
+/** A change to the group that is waiting for the user to confirm it. */
+export type PendingGroupAction =
+  | { type: "TRANSFER" | "REMOVE"; userId: number }
+  | { type: "DELETE" };
 
 export function useGroupMembership(groupId: number, currentUserId?: number) {
   const navigate = useNavigate();
@@ -16,9 +22,10 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isSelfDemoteModalOpen, setIsSelfDemoteModalOpen] = useState(false);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingGroupAction | null>(null);
 
   const {
-    data: group,
+    data: loadedGroup,
     isLoading: isGroupLoading,
     error: groupError,
     refetch: refetchGroup,
@@ -27,6 +34,12 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     queryFn: () => groupService.getGroup(groupId),
     enabled: !!groupId,
   });
+
+  // A 403 or 404 is an answer: there is no such group for this user. It also overrules the copy that
+  // was loaded before the group was deleted or the user removed.
+  const isGone =
+    axios.isAxiosError(groupError) && [403, 404].includes(groupError.response?.status ?? 0);
+  const group = isGone ? undefined : loadedGroup;
 
   const { data: friends, isLoading: isFriendsLoading } = useQuery({
     queryKey: queryKeys.friends(Number(currentUserId)),
@@ -40,15 +53,85 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   );
   const memberNames = useDisplayNames(memberIds);
 
+  const nameOf = (userId: number) => memberNames[userId] ?? `User ${userId}`;
+
+  const refreshGroup = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.group(groupId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.groups() });
+  };
+
+  /** After a refusal: what the screen allowed was out of date, so load what the rules go by. */
+  const refreshRules = () => {
+    refreshGroup();
+    queryClient.invalidateQueries({ queryKey: queryKeys.groupBalances(groupId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.groupSettlements(groupId) });
+  };
+
+  const goToGroups = (message: string) => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.groups() });
+    toast.success(message);
+    navigate("/groups");
+  };
+
+  const transferOwnership = async (newOwnerId: number) => {
+    const updated = await groupService.transferOwnership(groupId, newOwnerId);
+    queryClient.setQueryData(queryKeys.group(groupId), updated);
+  };
+
+  /** Leaves the group. An owner names who takes it over, which happens first. */
   const leaveMutation = useMutation({
-    mutationFn: () => groupService.removeMember(groupId, Number(currentUserId)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.groups() });
-      toast.success("Left group successfully");
-      navigate("/groups");
+    mutationFn: async (newOwnerId?: number) => {
+      if (newOwnerId) await transferOwnership(newOwnerId);
+      await groupService.removeMember(groupId, Number(currentUserId));
     },
-    onError: () => {
-      toast.error("Failed to leave group");
+    onSuccess: () => goToGroups("Left group successfully"),
+    onError: (error, newOwnerId) => {
+      const reason = refusalReason(error, "Please try again.");
+      const handedOver =
+        newOwnerId &&
+        queryClient.getQueryData<Group>(queryKeys.group(groupId))?.createdBy === newOwnerId;
+      toast.error(
+        handedOver
+          ? `${nameOf(newOwnerId)} owns the group now, but you could not leave it`
+          : "Failed to leave group",
+        { description: reason },
+      );
+      refreshRules();
+    },
+  });
+
+  const transferMutation = useMutation({
+    mutationFn: transferOwnership,
+    onSuccess: (_, newOwnerId) => {
+      refreshGroup();
+      toast.success(`${nameOf(newOwnerId)} is now the owner`);
+      setPendingAction(null);
+    },
+    onError: (error) => {
+      toast.error(refusalReason(error, "Ownership was not transferred. Please try again."));
+      refreshRules();
+    },
+  });
+
+  const removeMemberMutation = useMutation({
+    mutationFn: (userId: number) => groupService.removeMember(groupId, userId),
+    onSuccess: (_, userId) => {
+      refreshRules();
+      toast.success(`${nameOf(userId)} was removed from the group`);
+      setPendingAction(null);
+    },
+    onError: (error) => {
+      toast.error(refusalReason(error, "The member was not removed. Please try again."));
+      refreshRules();
+    },
+  });
+
+  const deleteGroupMutation = useMutation({
+    mutationFn: () => groupService.deleteGroup(groupId),
+    onSuccess: () => goToGroups("Group deleted"),
+    onError: (error) => {
+      toast.error(refusalReason(error, "The group was not deleted. Please try again."));
+      refreshRules();
     },
   });
 
@@ -71,11 +154,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
       }
     },
     onError: (error) => {
-      let message = "Failed to update role";
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.message || message;
-      }
-      toast.error(message);
+      toast.error(refusalReason(error, "Failed to update role"));
       setIsSelfDemoteModalOpen(false);
     },
   });
@@ -91,10 +170,6 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
       toast.error("Failed to update group settings");
     },
   });
-
-  const handleLeave = () => {
-    leaveMutation.mutate();
-  };
 
   const handleRoleUpdate = (userId: number, newRole: "ADMIN" | "MEMBER") => {
     if (userId === Number(currentUserId) && newRole === "MEMBER") {
@@ -114,11 +189,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   return {
     group,
     isGroupLoading,
-    // A 403 or 404 is an answer: there is no such group for this user. Anything else is a failure.
-    isGroupError:
-      !group &&
-      !!groupError &&
-      !(axios.isAxiosError(groupError) && [403, 404].includes(groupError.response?.status ?? 0)),
+    isGroupError: !group && !!groupError && !isGone,
     refetchGroup,
     friends,
     isFriendsLoading,
@@ -129,10 +200,14 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     setIsSelfDemoteModalOpen,
     isAddMemberModalOpen,
     setIsAddMemberModalOpen,
-    handleLeave,
+    pendingAction,
+    setPendingAction,
     handleRoleUpdate,
     confirmSelfDemote,
     leaveMutation,
+    transferMutation,
+    removeMemberMutation,
+    deleteGroupMutation,
     updateRoleMutation,
     updateGroupMutation,
   };

@@ -37,9 +37,10 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 - Group creation, update and deletion
 - Membership lifecycle with role management (`OWNER` / `ADMIN` / `MEMBER`)
 - Governance: only an `OWNER` can demote an `ADMIN`; `ADMIN`s hold peer-removal authority; the owner
-  is untouchable
+  is untouchable, but can hand the group to another member
 - **Settled Membership Invariant** — a user cannot leave while holding a non-zero balance or a pending
   settlement
+- A group can only be deleted once it is settled
 
 ### Expenses
 - Five split types: `EQUAL`, `EXACT`, `PERCENTAGE`, `SHARES`, `ADJUSTMENT`
@@ -210,9 +211,9 @@ cd frontend-user && npm ci && npm run dev
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 573 tests |
-| Frontend unit | `cd frontend-user && npx vitest run` | 327 tests |
-| End-to-end | `cd frontend-user && npx playwright test` | 61 tests |
+| Backend (all modules) | `mvn verify` | 621 tests |
+| Frontend unit | `cd frontend-user && npx vitest run` | 345 tests |
+| End-to-end | `cd frontend-user && npx playwright test` | 65 tests |
 
 ```bash
 # Backend, single module
@@ -297,7 +298,8 @@ with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token a
 | POST | `/groups/{groupId}/members` · `/members/bulk` | Admin (per governance) |
 | GET | `/groups/{groupId}/potential-members` | Member |
 | PUT | `/groups/{groupId}/members/{userId}/role` | Owner / ADMIN |
-| DELETE | `/groups/{groupId}/members/{userId}` | Self / Admin |
+| DELETE | `/groups/{groupId}/members/{userId}` | Self / Admin (members per governance) |
+| PUT | `/groups/{groupId}/owner` | Owner |
 
 ### Expenses — `expense-service`
 

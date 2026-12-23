@@ -34,6 +34,11 @@ export interface InvariantResult {
   reason?: string;
 }
 
+export interface LeaveResult extends InvariantResult {
+  /** What an owner, who cannot simply leave, can do instead. */
+  ownerAlternative?: "TRANSFER" | "DELETE";
+}
+
 /**
  * True when the user has a marked-paid group settlement that has not been
  * confirmed — i.e. money is still moving. Direct/global settlements are
@@ -74,7 +79,7 @@ export function canLeaveGroupInfo(params: {
   balance: number;
   settlements?: PendingSettlementLike[];
   currentUserId: number;
-}): InvariantResult {
+}): LeaveResult {
   if (hasPendingSettlements(params.settlements, params.currentUserId)) {
     return {
       allowed: false,
@@ -92,12 +97,17 @@ export function canLeaveGroupInfo(params: {
   }
   if (params.group && params.group.createdBy === params.currentUserId) {
     const memberCount = params.group.members?.length ?? 0;
-    if (memberCount > 1) {
-      return {
-        allowed: false,
-        reason: "As the group owner, you must transfer ownership to another member before leaving.",
-      };
-    }
+    return memberCount > 1
+      ? {
+          allowed: false,
+          reason: "You own this group, so choose who takes it over before you leave.",
+          ownerAlternative: "TRANSFER",
+        }
+      : {
+          allowed: false,
+          reason: "You are the only one in this group. Delete it instead of leaving it empty.",
+          ownerAlternative: "DELETE",
+        };
   }
   return { allowed: true };
 }
@@ -209,6 +219,34 @@ export function canRemoveMember(params: {
 }
 
 /**
+ * Whether the group is settled enough to delete: nobody owes anything and no payment is waiting for
+ * confirmation. Who may delete it is a separate question.
+ */
+export function canDeleteGroup(params: {
+  balances: Array<{ balance: number }>;
+  debts: unknown[];
+  settlements: PendingSettlementLike[];
+}): InvariantResult {
+  if (params.debts.length > 0 || params.balances.some((b) => b.balance !== 0)) {
+    return {
+      allowed: false,
+      reason: "People still owe each other money here. Settle up before you delete this group.",
+    };
+  }
+  if (
+    params.settlements.some(
+      (s) => (s.status === "MARKED_PAID" || s.status === "PENDING") && !isGlobalPayment(s),
+    )
+  ) {
+    return {
+      allowed: false,
+      reason: "A payment here is waiting for confirmation. It has to be confirmed first.",
+    };
+  }
+  return { allowed: true };
+}
+
+/**
  * Asserts and evaluates role change transitions.
  */
 export function canChangeRole(params: {
@@ -281,6 +319,7 @@ export function useGroupGovernance(params: {
     canManageMembers: canManage,
     canLeave: leaveInfo.allowed,
     leaveReason: leaveInfo.reason,
+    ownerAlternative: leaveInfo.ownerAlternative,
     hasPendingSettlements: hasPending,
 
     canManageExpense: (expense: { paidBy: number }) =>
@@ -296,6 +335,9 @@ export function useGroupGovernance(params: {
 
     canPromoteMember: (targetUserId: number) =>
       canPromoteMember({ actorRole: currentUserRole, targetUserId, ownerUserId }),
+
+    canTransferOwnershipTo: (targetUserId: number) =>
+      currentUserRole === "OWNER" && targetUserId !== ownerUserId,
 
     canRemoveMember: (
       targetUserId: number,

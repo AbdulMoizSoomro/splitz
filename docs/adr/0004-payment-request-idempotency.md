@@ -15,7 +15,7 @@ The fingerprint covers route scope, parties, amount, Group scope, and ordered al
 
 The stored response is a snapshot: replay returns the original result even if a Payment has since been confirmed. Keys currently have no expiry. Deleting a key would let a late retry create a duplicate, so retention must be an explicit future policy.
 
-Payment forms retain failed attempts' keys and original payloads through rerenders and reuse them when the same details are submitted again. A successful attempt releases the browser's key; the next submission is a new attempt. Friendship forms identify an attempt by the user's inputs, so background balance changes cannot change its automatic allocation during retry. Browser state lasts for the mounted form. Requests from other clients must preserve their own keys across retries.
+Payment forms retain failed attempts' keys and original payloads through rerenders and reuse them when the same details are submitted again. A successful attempt releases the browser's key; the next submission is a new attempt. Friendship forms identify an attempt by the user's inputs, so background balance changes cannot change its automatic allocation during retry. A refusal because the group is gone or someone is no longer in it also ends the attempt: the key is looked up before the group is checked, so nothing was saved, and the form can allocate the amount again from fresh balances. Browser state lasts for the mounted form. Requests from other clients must preserve their own keys across retries.
 
 ## Consequences
 - Database storage grows with keyed recording attempts.

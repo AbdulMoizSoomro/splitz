@@ -7,11 +7,13 @@ import com.splitz.expense.governance.GroupGovernance;
 import com.splitz.expense.lifecycle.PaymentLifecycle;
 import com.splitz.expense.model.Payment;
 import com.splitz.expense.model.PaymentType;
+import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentService {
 
   private final PaymentRepository paymentRepository;
+  private final GroupRepository groupRepository;
   private final SharedSecurityAuthorizer splitzAuthorizer;
   private final PaymentLifecycle paymentLifecycle;
   private final GroupGovernance groupGovernance;
@@ -40,6 +43,7 @@ public class PaymentService {
       throw new UnauthorizedException("You are not authorized to create this payment");
     }
 
+    groupRepository.lockForMoneyChange(List.of(groupId));
     groupGovernance.assertIsMember(groupId, payerId);
     groupGovernance.assertIsMember(groupId, payeeId);
 
@@ -168,6 +172,10 @@ public class PaymentService {
     if (total.compareTo(request.getAmount()) != 0) {
       throw new IllegalArgumentException("Settlement Allocations must sum to the Payment amount");
     }
+    groupRepository.lockForMoneyChange(
+        request.getAllocations().stream()
+            .map(CreateSettlementRequest.Allocation::getGroupId)
+            .toList());
     List<Payment> payments = new ArrayList<>();
     for (CreateSettlementRequest.Allocation allocation : request.getAllocations()) {
       payments.add(
@@ -186,11 +194,7 @@ public class PaymentService {
 
   @Transactional
   public Payment markAsPaid(Long paymentId) {
-    Payment payment =
-        paymentRepository
-            .findByIdWithLock(paymentId)
-            .orElseThrow(
-                () -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+    Payment payment = findPaymentForChange(paymentId, null);
 
     Long currentUserId = splitzAuthorizer.getCurrentUserId();
     paymentLifecycle.markAsPaid(
@@ -201,11 +205,7 @@ public class PaymentService {
 
   @Transactional
   public Payment confirmPayment(Long paymentId) {
-    Payment payment =
-        paymentRepository
-            .findByIdWithLock(paymentId)
-            .orElseThrow(
-                () -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+    Payment payment = findPaymentForChange(paymentId, null);
 
     Long currentUserId = splitzAuthorizer.getCurrentUserId();
     paymentLifecycle.confirm(
@@ -249,11 +249,11 @@ public class PaymentService {
       Long paymentId,
       BigDecimal newAmount,
       List<CreateSettlementRequest.Allocation> newAllocations) {
-    Payment payment =
-        paymentRepository
-            .findByIdWithLock(paymentId)
-            .orElseThrow(
-                () -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+    Long newGroupId =
+        newAllocations == null || newAllocations.isEmpty()
+            ? null
+            : newAllocations.get(0).getGroupId();
+    Payment payment = findPaymentForChange(paymentId, newGroupId);
 
     Long currentUserId = splitzAuthorizer.getCurrentUserId();
     paymentLifecycle.assertUpdateAllowed(payment, currentUserId, splitzAuthorizer.isAdmin());
@@ -262,17 +262,25 @@ public class PaymentService {
       payment.setAmount(newAmount);
     }
 
-    if (newAllocations != null && !newAllocations.isEmpty()) {
-      Long newGroupId = newAllocations.get(0).getGroupId();
-      if (newGroupId != null) {
-        groupGovernance.assertIsMember(newGroupId, payment.getPayerId());
-        groupGovernance.assertIsMember(newGroupId, payment.getPayeeId());
-        payment.setType(PaymentType.GROUP);
-        payment.setGroupId(newGroupId);
-      }
+    if (newGroupId != null) {
+      groupGovernance.assertIsMember(newGroupId, payment.getPayerId());
+      groupGovernance.assertIsMember(newGroupId, payment.getPayeeId());
+      payment.setType(PaymentType.GROUP);
+      payment.setGroupId(newGroupId);
     }
 
     return paymentRepository.save(payment);
+  }
+
+  /** Loads a payment to change it, and locks it, its group and the group it may move to. */
+  private Payment findPaymentForChange(Long paymentId, Long newGroupId) {
+    Payment payment =
+        paymentRepository
+            .findByIdWithLock(paymentId)
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+    groupRepository.lockForMoneyChange(Arrays.asList(payment.getGroupId(), newGroupId));
+    return payment;
   }
 
   private void validateAmountAndParties(Long payerId, Long payeeId, BigDecimal amount) {

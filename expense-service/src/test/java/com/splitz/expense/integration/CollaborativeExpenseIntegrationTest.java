@@ -66,6 +66,7 @@ public class CollaborativeExpenseIntegrationTest {
         Group.builder()
             .name("Test Group")
             .createdBy(ownerId)
+            .active(true)
             .allowMembersToEditExpenses(true)
             .build();
     group = groupRepository.save(group);
