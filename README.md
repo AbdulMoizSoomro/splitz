@@ -323,6 +323,11 @@ with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token a
 | GET | `/activity` | Authenticated |
 
 > `/payments` and `/settlements` are interchangeable aliases. Both are live; `/payments` is canonical.
+>
+> Every `POST` that records a payment accepts an optional `Idempotency-Key` header of 1 to 128
+> characters. Repeating a request with the same key returns the original result instead of recording
+> the payment again. Reusing a key with different details returns 409. See
+> [ADR 0004](./docs/adr/0004-payment-request-idempotency.md).
 
 ### Debt simplification — `expense-service`
 

@@ -19,6 +19,13 @@ public class GlobalExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+  @ExceptionHandler(PaymentRequestConflictException.class)
+  public ProblemDetail handlePaymentRequestConflict(PaymentRequestConflictException ex) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    problem.setTitle("Payment Request Conflict");
+    return problem;
+  }
+
   @ExceptionHandler(ResourceNotFoundException.class)
   public ProblemDetail handleResourceNotFoundException(
       ResourceNotFoundException ex, HttpServletRequest request) {

@@ -40,6 +40,7 @@ Read the relevant ADR before touching these areas:
 | [0001](../docs/adr/0001-shared-security-authorizer.md) | Shared stateless authorization across services |
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
+| [0004](../docs/adr/0004-payment-request-idempotency.md) | Payment request keys, so a retry cannot record a payment twice |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
 
 ---
@@ -184,8 +185,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V21` (categories, groups, expenses, splits, settlements, activity log,
-  payments unification, replicated tables, simplification, user simplification preferences)
+- `expense-service` — `V1`–`V22` (categories, groups, expenses, splits, settlements, activity log,
+  payments unification, replicated tables, simplification, user simplification preferences, payment
+  request keys)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.

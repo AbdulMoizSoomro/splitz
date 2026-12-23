@@ -207,3 +207,26 @@ describe("interpersonal module", () => {
     });
   });
 });
+
+describe("amounts the server accepts", () => {
+  const sharedGroups = [
+    { groupId: 1, groupName: "Flat", balance: -169.82 },
+    { groupId: 2, groupName: "Trip", balance: -176.31 },
+  ];
+  const payment = { currentUserId: 1, friendId: 2, type: "PAY" as const, isAllocating: false };
+
+  it("allocates whole cents when a payment covers only part of the debts", () => {
+    const payload = buildSettlementPayload({ ...payment, amount: 200, allocations: {}, sharedGroups });
+    expect(payload.allocations).toEqual([
+      { groupId: 1, amount: 169.82 },
+      { groupId: 2, amount: 30.18 },
+    ]);
+  });
+
+  it("rejects manual allocations that are one cent short", () => {
+    const check = (amount: number, allocated: string) =>
+      validateSettlementAllocation({ amount, isAllocating: true, allocations: { 1: allocated } }).isValid;
+    expect(check(0.29, "0.28")).toBe(false);
+    expect(check(0.29, "0.29")).toBe(true);
+  });
+});

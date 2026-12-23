@@ -9,6 +9,7 @@ This file serves as the primary source of truth for the Splitz project's domain 
 - **Expense**: A financial transaction where one or more users pay and the cost is split among group members.
 - **Currency**: Splitz works in one currency, the euro. An Expense carries a currency code, but balances are added up without conversion, so every amount is shown in euros whatever that code says.
 - **Payment**: An actual transaction representing the transfer of money from a payer to a payee (with statuses: `PENDING`, `MARKED_PAID`, `COMPLETED`).
+- **Payment Request Key**: An identifier for one Payment recording attempt by a User. Repeating that attempt returns its original result. Changing its payment details requires a new key. Separate keys represent separate attempts, even when their amounts are identical.
 - **Settlement Allocation**: An assignment of a portion of a **Payment** to a specific group (or globally) to resolve a portion of debt between users.
 - **Friend Request**: An invitation sent from one user to another to establish a connection.
 - **Cancellation**: The act of revoking a sent friend request before it is accepted or rejected, resulting in the removal of the request record.
