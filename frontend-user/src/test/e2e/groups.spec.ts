@@ -167,8 +167,8 @@ test.describe("Group Management", () => {
     // Navigate to Members tab
     await page.getByRole("tab", { name: "Members", exact: true }).click();
 
-    // Verify "Manage role" is NOT visible for self (Owner cannot demote self)
+    // Verify "Manage <name>" is NOT visible for self (Owner cannot demote self)
     await expect(page.getByText("You", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Manage role")).not.toBeVisible();
+    await expect(page.getByLabel(/^Manage /)).not.toBeVisible();
   });
 });

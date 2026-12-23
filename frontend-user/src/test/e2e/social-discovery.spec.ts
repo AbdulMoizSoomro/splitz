@@ -252,9 +252,10 @@ test.describe("[E2E] Social Discovery and Group Exit", () => {
   });
 
   /**
-   * AC#3: User with zero balance successfully leaves the group.
+   * AC#3: Someone who is alone in a group gets out by deleting it. The server never lets an owner
+   * leave; leaving with others in the group is covered by leave-group and group-ownership.
    */
-  test("User with zero balance successfully leaves group", async ({ page }) => {
+  test("User who is alone in a group is pointed to deleting it", async ({ page }) => {
     const ts = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const username = `zero_exit_${ts}`;
 
@@ -285,18 +286,15 @@ test.describe("[E2E] Social Discovery and Group Exit", () => {
     const leaveModal = page.getByRole("dialog");
     await expect(leaveModal).toBeVisible();
 
-    // 5. Verify confirmation prompt
+    // 5. The dialog offers deletion instead, with its own confirmation
+    await leaveModal.getByRole("button", { name: "Delete group" }).click();
     await expect(
-      leaveModal.getByText(/are you sure you want to leave this group\?/i),
+      page.getByRole("heading", { name: `Delete ${groupName}?` }),
     ).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete group" }).click();
 
-    // 6. Confirm leave
-    await leaveModal.getByRole("button", { name: /^leave group$/i }).click();
-
-    // 7. Verify redirect and group is gone from list
-    await expect(page).toHaveURL(/\/groups/, { timeout: 10000 });
-    await expect(
-      page.locator("h3").filter({ hasText: groupName }),
-    ).not.toBeVisible();
+    // 6. Verify redirect and group is gone from list
+    await expect(page).toHaveURL(/\/groups$/, { timeout: 10000 });
+    await expect(page.getByText(groupName)).toHaveCount(0);
   });
 });

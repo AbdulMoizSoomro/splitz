@@ -8,6 +8,8 @@ import {
   canDemoteMember,
   canPromoteMember,
   canRemoveMember,
+  canDeleteGroup,
+  canLeaveGroupInfo,
   canChangeRole,
   useGroupGovernance,
   type PendingSettlementLike,
@@ -51,6 +53,39 @@ describe("canLeaveGroup — the Settled Membership Invariant", () => {
 
   it("forbids leaving with a pending settlement even at zero balance", () => {
     expect(canLeaveGroup({ balance: 0, settlements: [pending], currentUserId: 10 })).toBe(false);
+  });
+});
+
+describe("canLeaveGroupInfo — the Ownership Invariant", () => {
+  const owned = (...userIds: number[]): GroupLike => ({
+    createdBy: 10,
+    members: userIds.map((userId) => ({ userId, role: "ADMIN" })),
+  });
+
+  it("points an owner to a transfer, or to deletion when nobody else is left", () => {
+    const leave = (group: GroupLike) => canLeaveGroupInfo({ group, balance: 0, currentUserId: 10 });
+    expect(leave(owned(10, 20))).toMatchObject({ allowed: false, ownerAlternative: "TRANSFER" });
+    expect(leave(owned(10))).toMatchObject({ allowed: false, ownerAlternative: "DELETE" });
+  });
+
+  it("asks an owner to settle up first, since a transfer alone would not let them leave", () => {
+    const info = canLeaveGroupInfo({ group: owned(10, 20), balance: -5, currentUserId: 10 });
+    expect(info.allowed).toBe(false);
+    expect(info.ownerAlternative).toBeUndefined();
+  });
+});
+
+describe("canDeleteGroup", () => {
+  const settled = { balances: [{ balance: 0 }], debts: [], settlements: [] };
+
+  it("needs every balance, listed debt and payment to be closed", () => {
+    expect(canDeleteGroup(settled).allowed).toBe(true);
+    expect(canDeleteGroup({ ...settled, balances: [{ balance: 0.01 }] }).allowed).toBe(false);
+    expect(canDeleteGroup({ ...settled, debts: [{}] }).allowed).toBe(false);
+    expect(canDeleteGroup({ ...settled, settlements: [pending] }).allowed).toBe(false);
+    expect(
+      canDeleteGroup({ ...settled, settlements: [{ ...pending, status: "COMPLETED" }] }).allowed,
+    ).toBe(true);
   });
 });
 
@@ -250,7 +285,9 @@ describe("useGroupGovernance Hook", () => {
     expect(gov.currentUserRole).toBe("OWNER");
     expect(gov.canManageMembers).toBe(true);
     expect(gov.canLeave).toBe(false); // Owner in multi-member group must transfer ownership
-    expect(gov.leaveReason).toMatch(/transfer ownership/i);
+    expect(gov.ownerAlternative).toBe("TRANSFER");
+    expect(gov.canTransferOwnershipTo(2)).toBe(true);
+    expect(gov.canTransferOwnershipTo(1)).toBe(false);
     expect(gov.canManageRoleFor(2)).toBe(true);
     expect(gov.canDemoteMember(2)).toBe(true);
   });
@@ -269,6 +306,7 @@ describe("useGroupGovernance Hook", () => {
     expect(gov.canManageRoleFor(3)).toBe(true);
     expect(gov.canDemoteMember(2)).toBe(true); // Self-demote
     expect(gov.canDemoteMember(1)).toBe(false); // Owner cannot be demoted
+    expect(gov.canTransferOwnershipTo(3)).toBe(false);
   });
 });
 

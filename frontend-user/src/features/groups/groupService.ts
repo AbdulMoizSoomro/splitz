@@ -52,6 +52,15 @@ export const groupService = {
     await expenseApi.delete(`/groups/${groupId}/members/${userId}`);
   },
 
+  transferOwnership: async (groupId: number, userId: number): Promise<Group> => {
+    const response = await expenseApi.put<Group>(`/groups/${groupId}/owner`, { userId });
+    return response.data;
+  },
+
+  deleteGroup: async (groupId: number): Promise<void> => {
+    await expenseApi.delete(`/groups/${groupId}`);
+  },
+
   updateGroup: async (id: number, data: Partial<Group>): Promise<Group> => {
     const response = await expenseApi.put<Group>(`/groups/${id}`, data);
     return response.data;

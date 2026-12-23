@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Loader2, ShieldAlert, Trash2 } from "lucide-react";
 import AddMemberModal from "../AddMemberModal";
 import ExpenseModal from "../../expenses/ExpenseModal";
+import { GroupActionDialog } from "./GroupActionDialog";
+import { LeaveGroupDialog } from "./LeaveGroupDialog";
 import type { GroupDetailsSession } from "../useGroupDetailsSession";
 
 interface GroupModalsProps {
@@ -17,13 +19,8 @@ interface GroupModalsProps {
 export function GroupModals({ session }: GroupModalsProps) {
   const {
     group,
-    governance,
-    isBalancesLoading,
-    isSettlementsLoading,
     isLeaveModalOpen,
-    setIsLeaveModalOpen,
-    handleLeave,
-    leaveMutation,
+    pendingAction,
     isSelfDemoteModalOpen,
     setIsSelfDemoteModalOpen,
     confirmSelfDemote,
@@ -41,61 +38,13 @@ export function GroupModals({ session }: GroupModalsProps) {
     setEditingExpense,
   } = session;
 
-  const canLeave = governance.canLeave;
-
   return (
     <>
-      <Dialog
-        open={isLeaveModalOpen}
-        onOpenChange={(open) => {
-          if (!open) setIsLeaveModalOpen(false);
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-semibold">
-              Leave Group
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            {isBalancesLoading || isSettlementsLoading ? (
-              <div className="flex justify-center py-4">
-                <Loader2 className="animate-spin text-brand" size={24} />
-              </div>
-            ) : !canLeave ? (
-              <div className="rounded-lg bg-negative/10 p-3 text-sm text-negative">
-                {governance.leaveReason}
-              </div>
-            ) : (
-              <p className="text-muted-foreground">
-                Are you sure you want to leave this group? You will no longer be
-                able to see expenses or add new ones.
-              </p>
-            )}
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                onClick={() => setIsLeaveModalOpen(false)}
-                disabled={leaveMutation.isPending}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={handleLeave}
-                disabled={
-                  leaveMutation.isPending ||
-                  isBalancesLoading ||
-                  isSettlementsLoading ||
-                  !canLeave
-                }
-              >
-                {leaveMutation.isPending ? "Leaving..." : "Leave Group"}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {isLeaveModalOpen && <LeaveGroupDialog session={session} />}
+
+      {group && pendingAction && (
+        <GroupActionDialog session={session} group={group} action={pendingAction} />
+      )}
 
       <Dialog
         open={isSelfDemoteModalOpen}
