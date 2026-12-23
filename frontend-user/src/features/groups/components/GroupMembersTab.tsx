@@ -12,6 +12,7 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { UserPlus, MoreVertical, LogOut } from "lucide-react";
 import { PersonAvatar } from "@/components/person-avatar";
+import { InviteLinkCard } from "./InviteLinkCard";
 import { formatMoney } from "../../../lib/money";
 import type { Group } from "../../../types/group";
 import type { GroupGovernance } from "../membershipGating";
@@ -202,6 +203,8 @@ export function GroupMembersTab({
           </div>
         </CardContent>
       </Card>
+
+      {governance.canManageMembers && <InviteLinkCard groupId={group.id} />}
 
       {currentUserRole === "OWNER" && (
         <Card>

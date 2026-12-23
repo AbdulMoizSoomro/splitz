@@ -126,6 +126,7 @@ const GroupDetails = () => {
           <div className="grid gap-8 pt-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0">
               <GroupExpensesTab
+                groupId={session.groupId}
                 sortedExpenses={sortedExpenses}
                 isExpensesLoading={isExpensesLoading}
                 isExpensesError={isExpensesError}

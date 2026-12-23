@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import {
   Card,
   CardHeader,
@@ -12,6 +12,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import api, { isAxiosError } from "../../lib/axios";
+import type { AuthRouteState } from "./authRouteState";
 
 const Register = () => {
   const [username, setUsername] = useState("");
@@ -22,6 +23,7 @@ const Register = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const returnTo = (useLocation().state as AuthRouteState | null)?.returnTo;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +38,7 @@ const Register = () => {
         lastName,
         password,
       });
-      navigate("/login", { state: { registeredAs: username } });
+      navigate("/login", { state: { registeredAs: username, returnTo } });
     } catch (err) {
       let message = "Failed to register. Please try again.";
       if (isAxiosError(err) && err.response?.data) {
@@ -126,7 +128,7 @@ const Register = () => {
             </Button>
             <p className="text-center text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link to="/login" className="font-medium text-brand hover:underline">
+              <Link to="/login" state={{ returnTo }} className="font-medium text-brand hover:underline">
                 Login here
               </Link>
             </p>
