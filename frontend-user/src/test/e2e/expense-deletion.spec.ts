@@ -1,5 +1,6 @@
 import { waitForGroupDetails } from "./helpers/navigation";
 import { test, expect } from '@playwright/test';
+import { waitForLoginPage } from './helpers/session';
 
 test.describe('Expense Deletion', () => {
   let username: string;
@@ -21,7 +22,7 @@ test.describe('Expense Deletion', () => {
     await page.locator('#email').fill(email);
     await page.locator('#password').fill('password123');
     await page.getByRole('button', { name: /register/i }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
 
     await page.locator('#username').fill(username);
     await page.locator('#password').fill('password123');
