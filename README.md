@@ -57,7 +57,8 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 ### Smart Debt Reduction
 - **Greedy net-balance matching** (O(N log N)) guaranteeing at most N−1 transactions for N participants
 - Read-only **Suggested Settlement Plan** — never mutates expenses or splits, so the audit trail stays intact
-- Two scopes: intra-group, or global cross-group aggregation
+- Each group is simplified on its own: what members owe in other groups never changes its plan (see
+  [ADR 0006](./docs/adr/0006-debt-simplification-stays-within-one-group.md))
 - Group governance toggle (Admin/Owner)
 - **Dual-level opt-out** — per group, and an account-level opt-out that acts as a hard override across
   every group (see [ADR 0003](./docs/adr/0003-account-level-simplification-opt-out.md))
@@ -209,9 +210,9 @@ cd frontend-user && npm ci && npm run dev
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 492 tests |
-| Frontend unit | `cd frontend-user && npx vitest run` | 232 tests |
-| End-to-end | `cd frontend-user && npx playwright test` | 41 tests |
+| Backend (all modules) | `mvn verify` | 573 tests |
+| Frontend unit | `cd frontend-user && npx vitest run` | 327 tests |
+| End-to-end | `cd frontend-user && npx playwright test` | 61 tests |
 
 ```bash
 # Backend, single module

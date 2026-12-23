@@ -42,6 +42,7 @@ Read the relevant ADR before touching these areas:
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
 | [0004](../docs/adr/0004-payment-request-idempotency.md) | Payment request keys, so a retry cannot record a payment twice |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
+| [0006](../docs/adr/0006-debt-simplification-stays-within-one-group.md) | Debt simplification stays within one group |
 
 ---
 
@@ -185,9 +186,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V22` (categories, groups, expenses, splits, settlements, activity log,
+- `expense-service` — `V1`–`V23` (categories, groups, expenses, splits, settlements, activity log,
   payments unification, replicated tables, simplification, user simplification preferences, payment
-  request keys)
+  request keys, retired cross-group scope)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.
@@ -236,9 +237,9 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 492 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 232 |
-| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 41 |
+| Backend (all modules) | `mvn verify` | 573 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 327 |
+| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 61 |
 
 When running backend tests, filter the output to keep it readable:
 
@@ -280,6 +281,8 @@ Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything e
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.
+- **Simplification stays within one group** — never add balances from other groups to a group's plan
+  (ADR 0006).
 
 ---
 

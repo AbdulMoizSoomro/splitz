@@ -6,7 +6,6 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
 import { settlementService } from "./settlementService";
-import { balanceInGroup } from "./ledger";
 import { confirmPayment, isGlobalPayment } from "./settlement";
 import { groupService } from "../groups/groupService";
 import { useAuthStore } from "../../store/authStore";
@@ -124,7 +123,6 @@ const GroupBalances = ({ groupId, memberNames }: GroupBalancesProps) => {
         groupId={groupId}
         currentUserId={currentUserId}
         debts={balances?.simplifiedDebts ?? []}
-        currentUserBalance={balanceInGroup(balances?.balances ?? [], currentUserId)}
         memberNames={memberNames}
         onRecordPayment={setDebtToPay}
       />

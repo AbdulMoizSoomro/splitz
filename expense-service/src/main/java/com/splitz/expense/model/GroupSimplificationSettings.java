@@ -4,8 +4,6 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -42,11 +40,6 @@ public class GroupSimplificationSettings {
   @Column(name = "simplification_enabled", nullable = false)
   private boolean simplificationEnabled = true;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "simplification_scope", nullable = false)
-  @Builder.Default
-  private SimplificationScope simplificationScope = SimplificationScope.INTRA_GROUP;
-
   @ElementCollection
   @CollectionTable(
       name = "group_simplification_opt_outs",
@@ -64,16 +57,14 @@ public class GroupSimplificationSettings {
   private Instant updatedAt;
 
   /**
-   * The canonical default settings for a group with no persisted row: simplification enabled,
-   * {@link SimplificationScope#INTRA_GROUP}, no opt-outs. The single home for default-settings
-   * knowledge so every reader (the plan flow and the settings service) sees the same source of
-   * truth.
+   * The canonical default settings for a group with no persisted row: simplification enabled, no
+   * opt-outs. The single home for default-settings knowledge so every reader (the plan flow and the
+   * settings service) sees the same source of truth.
    */
   public static GroupSimplificationSettings defaults(Long groupId) {
     return GroupSimplificationSettings.builder()
         .groupId(groupId)
         .simplificationEnabled(true)
-        .simplificationScope(SimplificationScope.INTRA_GROUP)
         .optOutUserIds(new HashSet<>())
         .build();
   }
