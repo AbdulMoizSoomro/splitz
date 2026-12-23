@@ -78,23 +78,22 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
   @Override
   public List<CounterpartyResponseDTO> getCounterparties(Long userId) {
-    List<GroupMember> userMemberships = groupMemberRepository.findByUserId(userId);
-    if (userMemberships.isEmpty()) {
-      return Collections.emptyList();
-    }
-
     Map<Long, String> groupNamesById =
-        userMemberships.stream()
+        groupMemberRepository.findByUserId(userId).stream()
             .map(GroupMember::getGroup)
             .filter(Objects::nonNull)
             .collect(Collectors.toMap(Group::getId, Group::getName, (g1, g2) -> g1));
 
-    Set<Long> userGroupIds = groupNamesById.keySet();
     Map<Long, BigDecimal> counterpartyBalances = new HashMap<>();
     Map<Long, Set<Long>> counterpartyGroupIds = new HashMap<>();
-
-    accumulateGroupCounterpartyBalances(
-        userId, userGroupIds, counterpartyBalances, counterpartyGroupIds);
+    for (Long groupId : groupNamesById.keySet()) {
+      counterpartyBalancesInGroup(userId, groupId)
+          .forEach(
+              (otherId, balance) -> {
+                counterpartyBalances.merge(otherId, balance, BigDecimal::add);
+                counterpartyGroupIds.computeIfAbsent(otherId, k -> new HashSet<>()).add(groupId);
+              });
+    }
 
     // Incorporate direct/global settlements between userId and other users
     accumulateGlobalSettlements(userId, counterpartyBalances);
@@ -369,53 +368,44 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     return debts;
   }
 
-  private void accumulateGroupCounterpartyBalances(
-      Long userId,
-      Set<Long> userGroupIds,
-      Map<Long, BigDecimal> counterpartyBalances,
-      Map<Long, Set<Long>> counterpartyGroupIds) {
-    for (Long groupId : userGroupIds) {
-      List<GroupMember> members = groupMemberRepository.findByGroupId(groupId);
-      List<Long> memberIds = members.stream().map(GroupMember::getUserId).toList();
+  /**
+   * What every other member owes {@code userId} inside one group (positive), or is owed by them
+   * (negative). Settled members are left out.
+   *
+   * <p>Every per-person figure comes from here, so the friends list and a friend's own page cannot
+   * disagree: both show the Debt Projection when the group simplifies debts, and the original
+   * pairwise debts when it does not.
+   */
+  private Map<Long, BigDecimal> counterpartyBalancesInGroup(Long userId, Long groupId) {
+    List<Long> memberIds =
+        groupMemberRepository.findByGroupId(groupId).stream().map(GroupMember::getUserId).toList();
+    GroupSimplificationSettings settings = settingsService.readSettings(groupId);
+    Map<Long, BigDecimal> balances = new HashMap<>();
 
-      GroupSimplificationSettings settings = settingsService.readSettings(groupId);
-
-      if (!settings.isSimplificationEnabled()) {
-        Map<PairwiseTransferKey, BigDecimal> transfers = loadPairwiseTransfersMap(List.of(groupId));
-        for (Long memberId : memberIds) {
-          if (!memberId.equals(userId)) {
-            BigDecimal pairwiseBalance = getPairwiseNet(transfers, groupId, userId, memberId);
-            if (pairwiseBalance != null
-                && pairwiseBalance.abs().compareTo(BALANCE_TOLERANCE) >= 0) {
-              counterpartyBalances.put(
-                  memberId,
-                  counterpartyBalances
-                      .getOrDefault(memberId, BigDecimal.ZERO)
-                      .add(pairwiseBalance));
-              counterpartyGroupIds.computeIfAbsent(memberId, k -> new HashSet<>()).add(groupId);
-            }
-          }
+    if (!settings.isSimplificationEnabled()) {
+      Map<PairwiseTransferKey, BigDecimal> transfers = loadPairwiseTransfersMap(List.of(groupId));
+      for (Long memberId : memberIds) {
+        if (memberId.equals(userId)) {
+          continue;
         }
-      } else {
-        DebtProjectionEngine.Projection projection =
-            projectIntraGroupDebts(groupId, memberIds, settings, Collections.emptyMap());
-        for (DebtDTO debt : projection.debts()) {
-          Long otherId = null;
-          BigDecimal delta = BigDecimal.ZERO;
-          if (debt.getFrom().equals(userId)) {
-            otherId = debt.getTo();
-            delta = debt.getAmount().negate();
-          } else if (debt.getTo().equals(userId)) {
-            otherId = debt.getFrom();
-            delta = debt.getAmount();
-          }
-          if (otherId != null && !otherId.equals(userId)) {
-            counterpartyBalances.merge(otherId, delta, BigDecimal::add);
-            counterpartyGroupIds.computeIfAbsent(otherId, k -> new HashSet<>()).add(groupId);
-          }
+        BigDecimal balance = getPairwiseNet(transfers, groupId, userId, memberId);
+        if (balance != null && balance.abs().compareTo(BALANCE_TOLERANCE) >= 0) {
+          balances.put(memberId, balance);
         }
       }
+      return balances;
     }
+
+    DebtProjectionEngine.Projection projection =
+        projectIntraGroupDebts(groupId, memberIds, settings, Collections.emptyMap());
+    for (DebtDTO debt : projection.debts()) {
+      if (debt.getFrom().equals(userId)) {
+        balances.merge(debt.getTo(), debt.getAmount().negate(), BigDecimal::add);
+      } else if (debt.getTo().equals(userId)) {
+        balances.merge(debt.getFrom(), debt.getAmount(), BigDecimal::add);
+      }
+    }
+    return balances;
   }
 
   private DebtProjectionEngine.Projection projectGroupDebts(
@@ -587,8 +577,8 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
     for (Long groupId : sharedGroupIds) {
       BigDecimal groupNetBalance =
-          ledgerRepository
-              .calculatePairwiseBalanceInGroup(userId, friendId, groupId)
+          counterpartyBalancesInGroup(userId, groupId)
+              .getOrDefault(friendId, BigDecimal.ZERO)
               .setScale(2, RoundingMode.HALF_UP);
       totalNetBalance = totalNetBalance.add(groupNetBalance);
 
@@ -614,6 +604,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
         .userId(userId)
         .friendId(friendId)
         .netBalance(totalNetBalance)
+        .directBalance(globalSettlementBalance)
         .groupBalances(groupBalances)
         .build();
   }

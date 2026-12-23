@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,9 @@ import { isAxiosError } from "../../lib/axios";
 import { authService } from "./authService";
 
 const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
-  const [username, setUsername] = useState("");
+  /** Set by the register page, which sends new users here to sign in. */
+  const registeredAs = (useLocation().state as { registeredAs?: string } | null)?.registeredAs;
+  const [username, setUsername] = useState(registeredAs ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -63,12 +65,16 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
   };
 
   return (
-    <div className={cn("flex flex-col gap-6 items-center justify-center min-h-[calc(100vh-80px)]", className)} {...props}>
+    <div className={cn("flex min-h-svh flex-col items-center justify-center gap-6 p-4", className)} {...props}>
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-center text-2xl">Login to Splitz</CardTitle>
-          <CardDescription className="text-center">
-            Enter your credentials below to login to your account
+          <CardTitle className="text-center text-2xl font-bold">
+            Login to <span className="text-brand">Splitz</span>
+          </CardTitle>
+          <CardDescription className="text-center" role={registeredAs ? "status" : undefined}>
+            {registeredAs
+              ? "Your account is ready. Enter your password to get started."
+              : "Share costs with friends, flatmates and travel groups."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -79,7 +85,8 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
                 <Input
                   id="username"
                   type="text"
-                  placeholder="yourusername"
+                  autoComplete="username"
+                  autoFocus={!registeredAs}
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
@@ -99,7 +106,8 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
                   <Input 
                     id="password" 
                     type={showPassword ? "text" : "password"} 
-                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    autoFocus={!!registeredAs}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -125,7 +133,7 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
                 {errors.password && <FieldError>{errors.password}</FieldError>}
               </Field>
               {error && (
-                <p className="text-sm font-medium text-red-500 text-center">{error}</p>
+                <p role="alert" className="text-center text-sm font-medium text-negative">{error}</p>
               )}
               <Field>
                 <Button type="submit" className="w-full" disabled={isLoading}>
@@ -133,7 +141,7 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
                 </Button>
                 <div className="text-center text-sm text-muted-foreground mt-4">
                   Don&apos;t have an account?{" "}
-                  <Link to="/register" className="underline underline-offset-4 hover:text-primary">
+                  <Link to="/register" className="font-medium text-brand hover:underline">
                     Register here
                   </Link>
                 </div>

@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Users, Loader2, Search, X, Filter, ChevronDown } from "lucide-react";
 import api from "../../lib/axios";
-import type { User, Friendship } from "../../types/user";
+import type { Friendship } from "../../types/user";
 import { useAuthStore } from "../../store/authStore";
 import { useLedger } from "../../hooks/useLedger";
 import { friendService } from "./friendService";
@@ -25,6 +25,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { LoadError } from "@/components/load-error";
 import { MONEY_TOLERANCE } from "../balances/ledger";
 
 const FriendsList = () => {
@@ -38,9 +39,13 @@ const FriendsList = () => {
     useState<UnifiedConnection | null>(null);
 
   // 1. Fetch ledger data (counterparties, friends list, and group balances in one place)
-  const { ledger, friends, isLoading: isLedgerLoading } = useLedger({
-    detail: true,
-  });
+  const {
+    ledger,
+    friends,
+    isLoading: isLedgerLoading,
+    isError,
+    retry,
+  } = useLedger({ detail: true });
 
   // 2. Fetch outgoing friend requests to check pending invites
   const { data: outgoingRequests, isLoading: isRequestsLoading } = useQuery({
@@ -134,32 +139,14 @@ const FriendsList = () => {
   if (isLoading) {
     return (
       <div className="flex justify-center py-8">
-        <Loader2 className="animate-spin text-blue-600" size={28} />
+        <Loader2 className="animate-spin text-brand" size={28} />
       </div>
     );
   }
 
-  const currentUserModel: User | null = currentUser
-    ? {
-        id: currentUserId,
-        username: currentUser.username || "",
-        email: currentUser.email || "",
-        firstName:
-          (currentUser as any).firstName || currentUser.username || "User",
-        lastName: (currentUser as any).lastName || "",
-      }
-    : null;
-
-  const friendModel: User | null = settlingConnection
-    ? {
-        id: settlingConnection.userId,
-        username: settlingConnection.username,
-        email: settlingConnection.email || "",
-        firstName:
-          settlingConnection.firstName || settlingConnection.name || "User",
-        lastName: settlingConnection.lastName || "",
-      }
-    : null;
+  if (isError) {
+    return <LoadError what="your friends" onRetry={retry} />;
+  }
 
   const filterOptions: Array<{
     id: ConnectionFilter;
@@ -186,12 +173,12 @@ const FriendsList = () => {
         <div className="flex sm:hidden items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="h-9 px-2.5 border border-border rounded-lg bg-card hover:bg-muted text-xs font-medium flex items-center gap-1.5 shrink-0 shadow-xs transition-colors"
+              className="h-10 px-3 border border-border rounded-lg bg-card hover:bg-muted text-sm font-medium flex items-center gap-1.5 shrink-0 shadow-xs transition-colors"
               aria-label="Filter connections"
             >
               <Filter size={14} className="text-muted-foreground" />
               <span>{activeFilterOption.label}</span>
-              <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-full text-muted-foreground font-semibold">
+              <span className="text-xs bg-muted px-1.5 py-0.5 rounded-full text-muted-foreground font-semibold">
                 {activeFilterOption.count}
               </span>
               <ChevronDown size={12} className="text-muted-foreground" />
@@ -201,12 +188,12 @@ const FriendsList = () => {
                 <DropdownMenuItem
                   key={opt.id}
                   onClick={() => setFilter(opt.id)}
-                  className={`flex items-center justify-between text-xs cursor-pointer ${
+                  className={`flex items-center justify-between text-sm cursor-pointer ${
                     filter === opt.id ? "font-semibold bg-muted" : ""
                   }`}
                 >
                   <span>{opt.label}</span>
-                  <span className="text-[10px] text-muted-foreground font-normal">
+                  <span className="text-xs text-muted-foreground font-normal">
                     ({opt.count})
                   </span>
                 </DropdownMenuItem>
@@ -223,11 +210,12 @@ const FriendsList = () => {
               placeholder="Search..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-8 h-9 text-xs"
+              className="pl-8 pr-8 h-9"
             />
             {search && (
               <button
                 onClick={() => setSearch("")}
+                aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X size={14} />
@@ -237,7 +225,7 @@ const FriendsList = () => {
         </div>
 
         {/* Desktop: Filter Pills + Search input */}
-        <div className="hidden sm:flex items-center justify-between gap-3">
+        <div className="hidden flex-wrap items-center justify-between gap-3 sm:flex">
           <div className="flex items-center gap-1.5">
             {filterOptions.map((opt) => {
               const isActive = filter === opt.id;
@@ -245,7 +233,8 @@ const FriendsList = () => {
                 <button
                   key={opt.id}
                   onClick={() => setFilter(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                  aria-pressed={isActive}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
                     isActive
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -253,7 +242,7 @@ const FriendsList = () => {
                 >
                   <span>{opt.label}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                    className={`text-xs px-1.5 rounded-full ${
                       isActive
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : "bg-background text-muted-foreground"
@@ -266,7 +255,7 @@ const FriendsList = () => {
             })}
           </div>
 
-          <div className="relative flex-1 max-w-xs">
+          <div className="relative min-w-56 flex-1">
             <Search
               className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               size={16}
@@ -275,11 +264,12 @@ const FriendsList = () => {
               placeholder="Search connections or groups..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-8 h-9 text-xs"
+              className="pl-8 pr-8 h-9"
             />
             {search && (
               <button
                 onClick={() => setSearch("")}
+                aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X size={14} />
@@ -298,14 +288,14 @@ const FriendsList = () => {
               {search
                 ? `No connections matching "${search}"`
                 : filter === "YOU_OWE"
-                  ? "You don't owe anyone right now! 🎉"
+                  ? "You don't owe anyone right now."
                   : filter === "OWED_TO_YOU"
                     ? "No one owes you right now."
                     : filter === "SETTLED"
                       ? "No settled connections yet."
                       : "No friends added yet."}
             </p>
-            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            <p className="text-sm text-muted-foreground max-w-sm mx-auto">
               {search
                 ? "Try adjusting your search terms or filter to see more connections."
                 : "Search for friends or join shared groups to start tracking shared expenses."}
@@ -315,7 +305,7 @@ const FriendsList = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setSearch("")}
-                className="mt-2 text-xs"
+                className="mt-2"
               >
                 Clear Search
               </Button>
@@ -356,12 +346,14 @@ const FriendsList = () => {
       )}
 
       {/* Settlement Modal */}
-      {settlingConnection && currentUserModel && friendModel && (
+      {settlingConnection && (
         <FriendshipSettlementModal
-          isOpen={!!settlingConnection}
+          isOpen
           onClose={() => setSettlingConnection(null)}
-          currentUser={currentUserModel}
-          friend={friendModel}
+          friend={{
+            id: settlingConnection.userId,
+            firstName: settlingConnection.firstName || settlingConnection.name,
+          }}
           suggestedAmount={settlingConnection.balance}
         />
       )}

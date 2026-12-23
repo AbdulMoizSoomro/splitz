@@ -1,134 +1,107 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Loader2, Folder, Users, ReceiptText } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Loader2, Plus, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/empty-state";
+import { LoadError } from "@/components/load-error";
 import ExpenseModal from "../expenses/ExpenseModal";
 import type { Group } from "../../types/group";
+import { MONEY_TOLERANCE } from "../balances/ledger";
 import { useLedger } from "../../hooks/useLedger";
+import { formatMoney } from "../../lib/money";
+
+function GroupBalance({ balance }: { balance: number }) {
+  if (balance > MONEY_TOLERANCE) {
+    return <span className="font-medium text-positive">You are owed {formatMoney(balance)}</span>;
+  }
+  if (balance < -MONEY_TOLERANCE) {
+    return <span className="font-medium text-negative">You owe {formatMoney(-balance)}</span>;
+  }
+  return <span className="text-muted-foreground">Settled up</span>;
+}
 
 const GroupList = () => {
-  const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
-  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
-  const navigate = useNavigate();
-
-  const { groups, ledger, hasBalances, groupsLoading, balancesLoading } = useLedger();
-
-  const totalGroupBalance = ledger?.position.groupTotal ?? 0;
+  const [expenseGroup, setExpenseGroup] = useState<Group | null>(null);
+  const { groups, ledger, groupsLoading, balancesLoading, isError, retry } = useLedger();
 
   if (groupsLoading) {
     return (
       <div className="flex justify-center py-8" data-testid="loader">
-        <Loader2 className="animate-spin text-blue-600" size={32} />
+        <Loader2 className="animate-spin text-brand" size={32} />
       </div>
     );
   }
 
+  if (isError) {
+    return <LoadError what="your groups" onRetry={retry} />;
+  }
+
   if (!groups || groups.length === 0) {
     return (
-      <Card className="text-center py-12 bg-muted/50 border border-dashed border-border shadow-none">
-        <CardContent>
-          <Folder className="mx-auto text-muted-foreground mb-4" size={48} />
-          <h3 className="text-lg font-medium text-foreground">No groups found</h3>
-          <p className="text-muted-foreground mt-1">
-            Create a group to start splitting expenses with friends.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState icon={UsersRound} title="No groups found">
+        Create a group to start splitting expenses with friends.
+      </EmptyState>
     );
   }
 
-  const handleAddExpense = (group: Group, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setSelectedGroup(group);
-    setIsExpenseModalOpen(true);
-  };
-
   return (
     <>
-      {/* Overall Group Balance Highlight Info */}
-      {!balancesLoading && hasBalances && ledger && (
-        <Card className="mb-6 shadow-sm border-border bg-muted/50">
-          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className={`p-2 rounded-full ${
-                totalGroupBalance > 0 
-                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" 
-                  : totalGroupBalance < 0 
-                  ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300" 
-                  : "bg-muted text-muted-foreground"
-              }`}>
-                <Folder size={20} />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Group Balance</p>
-                <h3 className={`text-lg font-bold ${
-                  totalGroupBalance > 0 
-                    ? "text-emerald-600" 
-                    : totalGroupBalance < 0 
-                    ? "text-rose-600" 
-                    : "text-muted-foreground"
-                }`}>
-                  {totalGroupBalance > 0 
-                    ? `You are owed $${totalGroupBalance.toFixed(2)} across groups` 
-                    : totalGroupBalance < 0 
-                    ? `You owe $${Math.abs(totalGroupBalance).toFixed(2)} across groups` 
-                    : "You are all settled up in your groups!"
-                  }
-                </h3>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {groups.map((group) => {
-          const groupBal = ledger?.groupPositions.find((p) => p.groupId === group.id)?.balance ?? 0;
+          const memberCount = group.members?.length ?? 0;
           return (
+            // The link's ::after covers the card, so the whole card opens the group while the
+            // button above it stays a separate control.
             <Card
               key={group.id}
-              onClick={() => navigate(`/groups/${group.id}`)}
-              className="cursor-pointer hover:shadow-md transition-shadow flex flex-col h-full border-border"
+              className="relative transition-colors hover:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
             >
-              <CardContent className="p-5 flex flex-col flex-grow">
-                <div className="flex justify-between items-start mb-3">
-                  <div className="p-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg">
-                    <Folder className="text-blue-600 dark:text-blue-400" size={24} />
-                  </div>
-                  <div className="flex items-center text-muted-foreground text-sm">
-                    <Users size={16} className="mr-1" />
-                    <span>{group.members?.length || 0}</span>
+              <CardContent className="flex h-full flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden
+                    className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-lg font-semibold text-brand"
+                  >
+                    {group.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-base font-semibold text-foreground">
+                      <Link
+                        to={`/groups/${group.id}`}
+                        className="outline-none after:absolute after:inset-0"
+                      >
+                        {group.name}
+                      </Link>
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {memberCount === 1 ? "Only you" : `${memberCount} people`}
+                    </p>
                   </div>
                 </div>
-                <h3 className="text-lg font-bold text-foreground mb-1">
-                  {group.name}
-                </h3>
                 {group.description && (
-                  <p className="text-sm text-muted-foreground line-clamp-2 flex-grow">
-                    {group.description}
-                  </p>
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{group.description}</p>
                 )}
-                <div className="mt-4 pt-4 border-t border-border flex justify-between items-center">
-                  <div className="text-xs font-semibold">
+                <div className="mt-auto flex items-center justify-between gap-2">
+                  <div className="text-sm">
                     {balancesLoading ? (
-                      <span className="text-muted-foreground animate-pulse">Loading balance...</span>
-                    ) : groupBal > 0 ? (
-                      <span className="text-emerald-600">You are owed ${groupBal.toFixed(2)}</span>
-                    ) : groupBal < 0 ? (
-                      <span className="text-rose-600">You owe ${Math.abs(groupBal).toFixed(2)}</span>
+                      <span className="text-muted-foreground">Loading balance…</span>
                     ) : (
-                      <span className="text-muted-foreground font-normal">Settled up</span>
+                      <GroupBalance
+                        balance={
+                          ledger?.groupPositions.find((p) => p.groupId === group.id)?.balance ?? 0
+                        }
+                      />
                     )}
                   </div>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="text-xs flex items-center gap-1.5"
-                    onClick={(e) => handleAddExpense(group, e)}
+                    className="relative"
+                    onClick={() => setExpenseGroup(group)}
                   >
-                    <ReceiptText size={14} />
-                    <span>Add Expense</span>
+                    <Plus aria-hidden />
+                    Add expense
                   </Button>
                 </div>
               </CardContent>
@@ -137,15 +110,8 @@ const GroupList = () => {
         })}
       </div>
 
-      {selectedGroup && isExpenseModalOpen && (
-        <ExpenseModal
-          isOpen={isExpenseModalOpen}
-          onClose={() => {
-            setIsExpenseModalOpen(false);
-            setSelectedGroup(null);
-          }}
-          group={selectedGroup}
-        />
+      {expenseGroup && (
+        <ExpenseModal isOpen onClose={() => setExpenseGroup(null)} group={expenseGroup} />
       )}
     </>
   );

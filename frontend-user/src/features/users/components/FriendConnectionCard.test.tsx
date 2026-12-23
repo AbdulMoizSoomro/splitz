@@ -61,7 +61,7 @@ describe("FriendConnectionCard", () => {
 
     expect(screen.getByText("Alice Smith")).toBeInTheDocument();
     expect(screen.getByText("@alicesmith")).toBeInTheDocument();
-    expect(screen.getByText(/owes you \$45\.50/i)).toBeInTheDocument();
+    expect(screen.getByText(/owes you €45\.50/i)).toBeInTheDocument();
 
     // Top 2 groups
     expect(screen.getByText("Ski Trip")).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("FriendConnectionCard", () => {
 
     expect(screen.getByText("Bob Jones")).toBeInTheDocument();
     expect(screen.getByText(/temporary friends/i)).toBeInTheDocument();
-    expect(screen.getByText(/you owe \$20\.00/i)).toBeInTheDocument();
+    expect(screen.getByText(/you owe €20\.00/i)).toBeInTheDocument();
 
     const addFriendBtn = screen.getByRole("button", { name: /add friend/i });
     expect(addFriendBtn).toBeInTheDocument();

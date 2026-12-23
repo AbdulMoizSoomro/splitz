@@ -51,19 +51,19 @@ export function GroupModals({ session }: GroupModalsProps) {
           if (!open) setIsLeaveModalOpen(false);
         }}
       >
-        <DialogContent className="max-w-lg bg-white">
-          <DialogHeader className="border-b border-border pb-3">
-            <DialogTitle className="text-xl font-semibold text-foreground">
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold">
               Leave Group
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 pt-2">
+          <div className="space-y-4">
             {isBalancesLoading || isSettlementsLoading ? (
               <div className="flex justify-center py-4">
-                <Loader2 className="animate-spin text-blue-600" size={24} />
+                <Loader2 className="animate-spin text-brand" size={24} />
               </div>
             ) : !canLeave ? (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+              <div className="rounded-lg bg-negative/10 p-3 text-sm text-negative">
                 {governance.leaveReason}
               </div>
             ) : (
@@ -103,14 +103,14 @@ export function GroupModals({ session }: GroupModalsProps) {
           if (!open) setIsSelfDemoteModalOpen(false);
         }}
       >
-        <DialogContent className="max-w-lg bg-white">
-          <DialogHeader className="border-b border-border pb-3">
-            <DialogTitle className="text-xl font-semibold text-foreground">
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold">
               Confirm Self-Demotion
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 pt-2">
-            <div className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-lg bg-warning/10 p-3 text-sm text-warning">
               <ShieldAlert className="shrink-0" size={20} />
               <p>
                 Are you sure you want to demote yourself to a Member? You will
@@ -145,13 +145,13 @@ export function GroupModals({ session }: GroupModalsProps) {
           if (!open) setIsDeleteModalOpen(false);
         }}
       >
-        <DialogContent className="max-w-lg bg-white">
-          <DialogHeader className="border-b border-border pb-3">
-            <DialogTitle className="text-xl font-semibold text-foreground">
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold">
               Delete Expense
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 pt-2">
+          <div className="space-y-4">
             <p className="text-muted-foreground">
               Are you sure you want to delete "
               <span className="font-semibold text-foreground">

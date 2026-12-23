@@ -1,18 +1,23 @@
-import { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { useGroupExpenses } from "./useGroupExpenses";
 import { useGroupMembership } from "./useGroupMembership";
 import { useGroupBalancesData } from "./useGroupBalancesData";
 
-export type TabType = "expenses" | "members" | "balances";
+const TABS = ["expenses", "balances", "members", "activity"] as const;
+export type TabType = (typeof TABS)[number];
 
 export function useGroupDetailsSession() {
   const { id } = useParams<{ id: string }>();
   const groupId = Number(id);
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<TabType>("expenses");
+
+  // The open tab lives in the URL, so reloading, sharing a link and going back all keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = TABS.find((tab) => tab === searchParams.get("tab")) ?? "expenses";
+  const setActiveTab = (tab: TabType) =>
+    setSearchParams(tab === "expenses" ? {} : { tab }, { replace: true });
 
   const membership = useGroupMembership(groupId, Number(user?.id));
   const expenses = useGroupExpenses(groupId);
@@ -31,9 +36,14 @@ export function useGroupDetailsSession() {
     user,
     group: membership.group,
     isLoading,
+    isGroupError: membership.isGroupError,
+    refetchGroup: membership.refetchGroup,
     isBalancesLoading: balances.isBalancesLoading,
+    isBalancesError: balances.isBalancesError,
     isSettlementsLoading: balances.isSettlementsLoading,
     isExpensesLoading: expenses.isExpensesLoading,
+    isExpensesError: expenses.isExpensesError,
+    refetchExpenses: expenses.refetchExpenses,
     expenses: expenses.expenses,
     sortedExpenses: expenses.sortedExpenses,
     categories: expenses.categories,

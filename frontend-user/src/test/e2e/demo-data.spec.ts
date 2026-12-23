@@ -27,7 +27,7 @@ test("Compose demo accounts can log in, share multiple groups, and show a Temp F
         await openGroupDetails(page, "Weekend Trip");
         await page.getByRole("tab", { name: /balances/i }).click();
         await expect(page.getByText("Debt simplification is disabled for this group by governance.")).toBeVisible();
-        await expect(page.getByText("To yourusername3", { exact: true })).toBeVisible();
+        await expect(page.getByText("You owe Demo 3", { exact: true })).toBeVisible();
         await page.goto("/groups");
         await openGroupDetails(page, "Settled Picnic");
         await page.getByRole("tab", { name: /balances/i }).click();

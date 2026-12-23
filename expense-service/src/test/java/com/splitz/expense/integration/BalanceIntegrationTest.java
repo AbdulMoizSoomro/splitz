@@ -1,22 +1,28 @@
 package com.splitz.expense.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.splitz.expense.client.UserClient;
 import com.splitz.expense.dto.CreateExpenseRequest;
+import com.splitz.expense.dto.CreateSettlementRequest;
 import com.splitz.expense.dto.SplitRequest;
+import com.splitz.expense.dto.UpdateSimplificationSettingsRequest;
 import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupRole;
+import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.model.SplitType;
 import com.splitz.expense.repository.ExpenseRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
@@ -236,5 +242,113 @@ public class BalanceIntegrationTest {
             get("/groups/" + group.getId() + "/balances")
                 .header("Authorization", adminTokenFor(999L)))
         .andExpect(status().isOk());
+  }
+
+  /**
+   * Alice pays 90 and Bob pays 60, both split three ways. Originally Bob owes Alice 10 and Charlie
+   * owes Alice 30 and Bob 20; simplified, Charlie owes Alice 40 and Bob 10, and Alice and Bob are
+   * even. The two views differ for every pair, so a screen reading the wrong one is caught.
+   */
+  @Test
+  void friendsListAndFriendPageReportTheSameBalance() throws Exception {
+    addEqualExpense(100L, "90.00");
+    addEqualExpense(101L, "60.00");
+
+    assertBalancesSeenBy(100L, "0.00", "40.00");
+
+    setSimplificationEnabled(false);
+
+    assertBalancesSeenBy(100L, "10.00", "30.00");
+  }
+
+  @Test
+  void directPaymentCountsForPeopleWhoShareNoGroup() throws Exception {
+    long outsider = 555L;
+    CreateSettlementRequest payment =
+        CreateSettlementRequest.builder()
+            .payerId(100L)
+            .payeeId(outsider)
+            .amount(new BigDecimal("12.00"))
+            .build();
+    mockMvc
+        .perform(
+            post("/payments/direct")
+                .header("Authorization", tokenFor(100L))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(payment)))
+        .andExpect(status().isCreated());
+
+    assertThat(balanceInFriendsList(outsider, 100L)).isEqualByComparingTo("-12.00");
+    JsonNode friendPage = getJson("/users/" + outsider + "/balances/with/100", outsider);
+    assertThat(friendPage.get("netBalance").decimalValue()).isEqualByComparingTo("-12.00");
+    assertThat(friendPage.get("directBalance").decimalValue()).isEqualByComparingTo("-12.00");
+  }
+
+  /** Checks one user's view of Bob (101) and Charlie (102) on both screens. */
+  private void assertBalancesSeenBy(long userId, String withBob, String withCharlie)
+      throws Exception {
+    for (var expected : List.of(List.of("101", withBob), List.of("102", withCharlie))) {
+      long friendId = Long.parseLong(expected.get(0));
+      assertThat(balanceInFriendsList(userId, friendId)).isEqualByComparingTo(expected.get(1));
+      JsonNode friendPage = getJson("/users/" + userId + "/balances/with/" + friendId, userId);
+      assertThat(friendPage.get("netBalance").decimalValue()).isEqualByComparingTo(expected.get(1));
+      assertThat(friendPage.get("groupBalances").get(0).get("balance").decimalValue())
+          .isEqualByComparingTo(expected.get(1));
+    }
+  }
+
+  /** The friends list leaves settled people out, so a missing entry means zero. */
+  private BigDecimal balanceInFriendsList(long userId, long friendId) throws Exception {
+    for (JsonNode person : getJson("/users/" + userId + "/counterparties", userId)) {
+      if (person.get("userId").asLong() == friendId) {
+        return person.get("balance").decimalValue();
+      }
+    }
+    return BigDecimal.ZERO;
+  }
+
+  private void addEqualExpense(long payerId, String amount) throws Exception {
+    CreateExpenseRequest request =
+        CreateExpenseRequest.builder()
+            .description("Shared cost")
+            .amount(new BigDecimal(amount))
+            .paidBy(payerId)
+            .splitType(SplitType.EQUAL)
+            .splits(
+                List.of(
+                    SplitRequest.builder().userId(100L).build(),
+                    SplitRequest.builder().userId(101L).build(),
+                    SplitRequest.builder().userId(102L).build()))
+            .build();
+    mockMvc
+        .perform(
+            post("/groups/" + group.getId() + "/expenses")
+                .header("Authorization", tokenFor(payerId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isCreated());
+  }
+
+  private void setSimplificationEnabled(boolean enabled) throws Exception {
+    UpdateSimplificationSettingsRequest request =
+        new UpdateSimplificationSettingsRequest(enabled, SimplificationScope.INTRA_GROUP.name());
+    mockMvc
+        .perform(
+            put("/groups/" + group.getId() + "/simplification-settings")
+                .header("Authorization", tokenFor(100L))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isOk());
+  }
+
+  private JsonNode getJson(String path, long userId) throws Exception {
+    String body =
+        mockMvc
+            .perform(get(path).header("Authorization", tokenFor(userId)))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return objectMapper.readTree(body);
   }
 }

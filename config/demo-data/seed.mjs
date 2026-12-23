@@ -109,7 +109,7 @@ async function seedExpenses(group, samples, users, categories) {
     await request(expenseUrl, `/groups/${group.id}/expenses`, {
       method: "POST", token: payer.token,
       data: {
-        description, amount, paidBy: payer.id, currency: "USD", splitType,
+        description, amount, paidBy: payer.id, currency: "EUR", splitType,
         categoryId: categories.find(item => item.name === category)?.id,
         expenseDate: "2026-01-15", notes: "Sample spending from the Compose demo migration.",
         splits: users.map((user, index) => ({ userId: user.id, splitValue: values[index] })),

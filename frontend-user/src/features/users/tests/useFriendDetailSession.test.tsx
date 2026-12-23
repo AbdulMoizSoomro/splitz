@@ -46,6 +46,8 @@ describe("useFriendDetailSession", () => {
       sharedGroups: [{ id: 1, name: "Ski Trip", members: [] } as any],
       activityFeed: [],
       isLoading: false,
+      isError: false,
+      retry: vi.fn(),
       mutations: {
         sendFriendRequest: { mutate: vi.fn(), isPending: false } as any,
         cancelFriendRequest: { mutate: vi.fn(), isPending: false } as any,

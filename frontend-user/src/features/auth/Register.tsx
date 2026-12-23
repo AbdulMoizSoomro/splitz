@@ -5,6 +5,7 @@ import {
   CardHeader,
   CardTitle,
   CardContent,
+  CardDescription,
   CardFooter,
 } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -26,28 +27,17 @@ const Register = () => {
     e.preventDefault();
     setIsLoading(true);
     setError("");
-    console.log("Submitting registration:", {
-      username,
-      email,
-      firstName,
-      lastName,
-    });
 
     try {
-      const response = await api.post("/users", {
+      await api.post("/users", {
         username,
         email,
         firstName,
         lastName,
         password,
       });
-      console.log("Registration success:", response.data);
-      navigate("/login");
+      navigate("/login", { state: { registeredAs: username } });
     } catch (err) {
-      console.error(
-        "Registration error:",
-        isAxiosError(err) ? err.response?.data : err,
-      );
       let message = "Failed to register. Please try again.";
       if (isAxiosError(err) && err.response?.data) {
         const data = err.response.data as { detail?: string; message?: string };
@@ -60,31 +50,37 @@ const Register = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-[calc(100vh-80px)]">
+    <div className="flex min-h-svh items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-center">Create an Account</CardTitle>
+          <CardTitle className="text-center text-2xl font-bold">
+            Join <span className="text-brand">Splitz</span>
+          </CardTitle>
+          <CardDescription className="text-center">
+            Share costs with friends, flatmates and travel groups.
+          </CardDescription>
         </CardHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <CardContent className="space-y-4">
+        <form onSubmit={handleSubmit}>
+          <CardContent className="space-y-4 pb-4">
             <div className="grid grid-cols-2 gap-4">
               <Field>
-                <FieldLabel htmlFor="firstName">First Name</FieldLabel>
+                <FieldLabel htmlFor="firstName">First name</FieldLabel>
                 <Input
                   id="firstName"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="John"
+                  autoComplete="given-name"
+                  autoFocus
                   required
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="lastName">Last Name</FieldLabel>
+                <FieldLabel htmlFor="lastName">Last name</FieldLabel>
                 <Input
                   id="lastName"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Doe"
+                  autoComplete="family-name"
                 />
               </Field>
             </div>
@@ -94,7 +90,7 @@ const Register = () => {
                 id="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="yourusername"
+                autoComplete="username"
                 required
               />
             </Field>
@@ -105,7 +101,7 @@ const Register = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                autoComplete="email"
                 required
               />
             </Field>
@@ -116,21 +112,21 @@ const Register = () => {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                autoComplete="new-password"
                 required
               />
             </Field>
             {error && (
-              <p className="text-sm font-medium text-red-500">{error}</p>
+              <p role="alert" className="text-sm font-medium text-negative">{error}</p>
             )}
           </CardContent>
           <CardFooter className="flex flex-col gap-4 pb-6">
             <Button type="submit" className="w-full" disabled={isLoading}>
               {isLoading ? "Creating account..." : "Register"}
             </Button>
-            <p className="text-sm text-center text-gray-600">
+            <p className="text-center text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link to="/login" className="text-blue-600 hover:underline">
+              <Link to="/login" className="font-medium text-brand hover:underline">
                 Login here
               </Link>
             </p>

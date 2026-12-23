@@ -62,21 +62,19 @@ test.describe("Global Activity Dashboard Page", () => {
     await expect(page.locator('div[data-sidebar="sidebar"]')).toBeVisible({ timeout: 10000 });
     await expect(page.getByText("Shared Activity")).toBeVisible();
 
-    // 4. Verify that the activity entry shows amount, paid/owe details, and date & time
+    // 4. Verify that the activity entry shows amount, paid/owe details, and its day
     await expect(page.getByText(/you paid for "Dinner"/i)).toBeVisible();
     
-    // We should see "You paid $60.00 (you lent $0.00)" or similar details depending on splits
-    await expect(page.getByText(/you paid \$60\.00/i)).toBeVisible();
+    await expect(page.getByText(/you paid €60\.00/i)).toBeVisible();
 
-    // Verify presence of dates/times (Calendar/Clock text)
-    const now = new Date();
-    const currentYear = now.getFullYear().toString();
-    await expect(page.getByText(currentYear)).toBeVisible();
+    // An expense is recorded by day, so it sits under that day and shows no time.
+    await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+    await expect(page.getByText(/\d{1,2}:\d{2} [AP]M/)).toHaveCount(0);
 
-    // 5. Verify the group button is visible, and clicking it takes you back to that group!
-    const groupPill = page.getByRole("button", { name: groupName });
-    await expect(groupPill).toBeVisible();
-    await groupPill.click();
+    // 5. Verify the group link is visible, and clicking it takes you back to that group!
+    const groupLink = page.getByRole("link", { name: groupName });
+    await expect(groupLink).toBeVisible();
+    await groupLink.click();
 
     // Verify redirected back to the group detail page
     await expect(page).toHaveURL(/\/groups\/\d+/);

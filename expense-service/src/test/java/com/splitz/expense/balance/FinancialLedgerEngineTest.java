@@ -366,7 +366,8 @@ class FinancialLedgerEngineTest {
     }
 
     @Test
-    @DisplayName("getNetBalanceWithFriend calculates pairwise net balance across shared groups")
+    @DisplayName(
+        "getNetBalanceWithFriend adds up shared groups and reports the direct part separately")
     void calculatesFriendBalance() {
       Long userId = 1L;
       Long friendId = 2L;
@@ -377,16 +378,26 @@ class FinancialLedgerEngineTest {
 
       when(groupMemberRepository.findByUserId(userId)).thenReturn(List.of(memberUser));
       when(groupMemberRepository.findByUserId(friendId)).thenReturn(List.of(memberFriend));
-      when(groupRepository.findAllById(any())).thenReturn(List.of(group));
-
-      when(ledgerRepository.calculatePairwiseBalanceInGroup(userId, friendId, 10L))
-          .thenReturn(new BigDecimal("10.00"));
+      when(groupMemberRepository.findByGroupId(10L)).thenReturn(List.of(memberUser, memberFriend));
+      when(settingsService.readSettings(10L))
+          .thenReturn(
+              GroupSimplificationSettings.builder()
+                  .groupId(10L)
+                  .simplificationEnabled(false)
+                  .build());
+      when(ledgerRepository.calculatePairwiseTransfersInGroups(List.of(10L)))
+          .thenReturn(List.of(transfer(10L, userId, friendId, "10.00")));
+      when(paymentRepository.calculateTotalDirectSettledBetweenUsers(
+              userId, friendId, SettlementStatus.COMPLETED))
+          .thenReturn(new BigDecimal("4.00"));
 
       FriendBalanceResponseDTO result = engine.getNetBalanceWithFriend(userId, friendId);
 
-      assertThat(result).isNotNull();
-      assertThat(result.getNetBalance()).isEqualByComparingTo("10.00");
-      assertThat(result.getGroupBalances()).hasSize(1);
+      assertThat(result.getNetBalance()).isEqualByComparingTo("14.00");
+      assertThat(result.getDirectBalance()).isEqualByComparingTo("4.00");
+      assertThat(result.getGroupBalances())
+          .singleElement()
+          .satisfies(g -> assertThat(g.getBalance()).isEqualByComparingTo("10.00"));
     }
   }
 

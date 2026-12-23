@@ -76,12 +76,15 @@ const FriendRequestItem = ({
   if (!user) return null;
 
   return (
-    <div className="flex items-center justify-between p-3 bg-card border border-border rounded-lg shadow-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
       <div>
         <p className="text-sm font-semibold text-foreground">
           {user.firstName} {user.lastName}
         </p>
-        <p className="text-xs text-muted-foreground">@{user.username}</p>
+        <p className="text-sm text-muted-foreground">
+          <span>@{user.username}</span>
+          {direction === "INCOMING" && " sent you a friend request"}
+        </p>
       </div>
 
       <div className="flex gap-2">
@@ -98,28 +101,30 @@ const FriendRequestItem = ({
               respondMutation.variables === "accept" ? (
                 <Loader2 className="animate-spin" size={16} />
               ) : (
-                <Check size={16} />
+                <Check aria-hidden />
               )}
+              Accept
             </Button>
             <Button
               size="sm"
-              variant="destructive"
+              variant="outline"
               onClick={() => respondMutation.mutate("reject")}
               disabled={respondMutation.isPending}
               title="Reject"
             >
               {respondMutation.isPending &&
               respondMutation.variables === "reject" ? (
-                <Loader2 className="animate-spin text-blue-600" size={16} />
+                <Loader2 className="animate-spin" size={16} />
               ) : (
-                <X size={16} />
+                <X aria-hidden />
               )}
+              Decline
             </Button>
           </>
         ) : (
           <Button
             size="sm"
-            variant="destructive"
+            variant="outline"
             onClick={() => cancelMutation.mutate()}
             disabled={cancelMutation.isPending}
             title="Cancel Request"
@@ -128,7 +133,7 @@ const FriendRequestItem = ({
               <Loader2 className="animate-spin" size={16} />
             ) : (
               <>
-                <X size={16} className="mr-1" />
+                <X aria-hidden />
                 Cancel
               </>
             )}

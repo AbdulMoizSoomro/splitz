@@ -11,16 +11,13 @@ import FriendsList from "./FriendsList";
 
 const FriendsPage = () => {
   return (
-    <DashboardLayout>
+    <DashboardLayout breadcrumbs={[{ label: "Friends" }]}>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Friends & Balances</h1>
-          <p className="text-muted-foreground">
-            Manage your connections, track who owes what, and settle balances instantly.
-          </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Main Content: Friends & Balances */}
           <div className="lg:col-span-2 space-y-6">
             <FriendsList />

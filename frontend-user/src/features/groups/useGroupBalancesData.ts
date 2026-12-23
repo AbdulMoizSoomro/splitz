@@ -11,7 +11,11 @@ export function useGroupBalancesData(
   currentUserId?: number,
   group?: Group,
 ) {
-  const { data: balancesResponse, isLoading: isBalancesLoading } = useQuery({
+  const {
+    data: balancesResponse,
+    isLoading: isBalancesLoading,
+    isLoadingError: isBalancesError,
+  } = useQuery({
     queryKey: queryKeys.groupBalances(groupId),
     queryFn: () => groupService.getBalances(groupId),
     enabled: !!groupId,
@@ -38,6 +42,7 @@ export function useGroupBalancesData(
   return {
     balancesResponse,
     isBalancesLoading,
+    isBalancesError,
     settlements,
     isSettlementsLoading,
     currentUserBalance,

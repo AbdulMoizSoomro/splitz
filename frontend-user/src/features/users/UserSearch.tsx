@@ -112,7 +112,7 @@ const UserSearch = () => {
 
     const statusMap: Record<number, { type: string; id?: number }> = {};
     searchData.content.forEach((user) => {
-      if (user.id.toString() === currentUser?.id) {
+      if (user.id === Number(currentUser?.id)) {
         statusMap[user.id] = { type: "self" };
         return;
       }
@@ -163,7 +163,7 @@ const UserSearch = () => {
       <div className="space-y-2">
         {isSearching && (
           <div className="flex justify-center py-4">
-            <Loader2 className="animate-spin text-blue-600" size={24} />
+            <Loader2 className="animate-spin text-brand" size={24} />
           </div>
         )}
 
@@ -187,7 +187,7 @@ const UserSearch = () => {
 
           return (
             <Card key={user.id} className="shadow-sm border-border">
-              <CardContent className="flex items-center justify-between p-4">
+              <CardContent className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold text-foreground">
                     {user.firstName} {user.lastName}
@@ -197,12 +197,12 @@ const UserSearch = () => {
 
                 <div>
                   {status.type === "self" && (
-                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="text-sm text-muted-foreground">
                       You
                     </span>
                   )}
                   {status.type === "friend" && (
-                    <div className="flex items-center gap-1 text-green-600 dark:text-green-500">
+                    <div className="flex items-center gap-1 text-positive">
                       <Check size={16} />
                       <span className="text-sm font-medium">Friends</span>
                     </div>
@@ -211,7 +211,7 @@ const UserSearch = () => {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="flex items-center gap-1 text-orange-500 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/30"
+                      className="text-warning"
                       onClick={() => cancelRequestMutation.mutate(user.id)}
                       disabled={isCancelling}
                     >

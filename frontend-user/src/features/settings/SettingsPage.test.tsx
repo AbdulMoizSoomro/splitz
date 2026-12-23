@@ -44,7 +44,7 @@ describe("SettingsPage", () => {
     });
     renderPage();
 
-    const toggle = await screen.findByLabelText("Opt out of debt netting account-wide");
+    const toggle = await screen.findByLabelText("Opt out of debt netting everywhere");
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByTestId("account-opt-out-notice")).not.toBeInTheDocument();
   });
@@ -56,7 +56,7 @@ describe("SettingsPage", () => {
     });
     renderPage();
 
-    expect(await screen.findByLabelText("Opt out of debt netting account-wide")).toHaveAttribute(
+    expect(await screen.findByLabelText("Opt out of debt netting everywhere")).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -75,7 +75,7 @@ describe("SettingsPage", () => {
     });
     renderPage();
 
-    fireEvent.click(await screen.findByLabelText("Opt out of debt netting account-wide"));
+    fireEvent.click(await screen.findByLabelText("Opt out of debt netting everywhere"));
 
     await waitFor(() => {
       expect(simplificationService.toggleAccountOptOut).toHaveBeenCalledWith({ optOut: true });
@@ -93,7 +93,7 @@ describe("SettingsPage", () => {
     });
     renderPage();
 
-    fireEvent.click(await screen.findByLabelText("Opt out of debt netting account-wide"));
+    fireEvent.click(await screen.findByLabelText("Opt out of debt netting everywhere"));
 
     await waitFor(() => {
       expect(simplificationService.toggleAccountOptOut).toHaveBeenCalledWith({ optOut: false });

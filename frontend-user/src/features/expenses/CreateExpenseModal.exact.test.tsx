@@ -116,6 +116,6 @@ describe("ExpenseModal - Exact Split", () => {
     fireEvent.change(screen.getByLabelText(/user 1 split value/i), {
       target: { value: "30" },
     });
-    expect(screen.getByText(/remaining: \$70\.00/i)).toBeInTheDocument();
+    expect(screen.getByText(/remaining: €70\.00/i)).toBeInTheDocument();
   });
 });
