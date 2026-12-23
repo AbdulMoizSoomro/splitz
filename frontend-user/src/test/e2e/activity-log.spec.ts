@@ -1,5 +1,6 @@
 import { waitForGroupDetails } from "./helpers/navigation";
 import { test, expect } from '@playwright/test';
+import { waitForLoginPage } from './helpers/session';
 
 test.describe('Activity Logging', () => {
   let username: string;
@@ -32,7 +33,7 @@ test.describe('Activity Logging', () => {
     await page.getByRole('button', { name: /register/i }).click();
     
     console.log('Waiting for redirect to /login');
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await waitForLoginPage(page);
 
     await page.locator('#username').fill(username);
     await page.locator('#password').fill('password123');

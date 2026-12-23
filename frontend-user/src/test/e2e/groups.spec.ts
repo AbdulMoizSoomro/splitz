@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForLoginPage } from "./helpers/session";
 
 test.describe("Group Management", () => {
   test("should allow a user to create a new group", async ({ page }) => {
@@ -18,7 +19,7 @@ test.describe("Group Management", () => {
     console.log("Submitting Registration");
     await page.getByRole("button", { name: /register/i }).click();
 
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await waitForLoginPage(page);
     console.log("On Login Page");
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
@@ -88,7 +89,7 @@ test.describe("Group Management", () => {
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /register/i }).click();
 
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /login/i }).click();
@@ -144,7 +145,7 @@ test.describe("Group Management", () => {
     await page.locator('#email').fill(`${ownerUser}@example.com`);
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /register/i }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
 
     await page.locator('#username').fill(ownerUser);
     await page.locator('#password').fill(password);

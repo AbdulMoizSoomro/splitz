@@ -1,5 +1,6 @@
 import { openGroupDetails } from "./helpers/navigation";
 import { test, expect, type Page } from "@playwright/test";
+import { waitForLoginPage } from "./helpers/session";
 
 async function registerAndLogin(page: Page, username: string, firstName: string) {
   const email = `${username}@example.com`;
@@ -13,7 +14,7 @@ async function registerAndLogin(page: Page, username: string, firstName: string)
   await page.locator('#password').fill(password);
   await page.getByRole("button", { name: /register/i }).click();
 
-  await expect(page).toHaveURL(/\/login/);
+  await waitForLoginPage(page);
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(password);
   await page.getByRole("button", { name: /login/i }).click();
