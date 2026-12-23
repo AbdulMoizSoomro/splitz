@@ -113,7 +113,7 @@ test.describe("Atomic Payment recording", () => {
     await seedSharedDebts(request, scenario);
     await login(page, payer);
     await page.goto(`/friends/${payee.id}`);
-    await expect(page.getByText("-€100.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("-100.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /settle debt/i }).click();
     const modal = page.getByRole("dialog");
     await modal.getByRole("spinbutton").first().fill("120.00");
@@ -132,7 +132,7 @@ test.describe("Atomic Payment recording", () => {
     expect(await payments(request, scenario)).toHaveLength(3);
     // Reload proves the visible result is persisted, rather than only a local cache update.
     await page.reload();
-    await expect(page.getByText("+€20.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("+20.00", { exact: true })).toBeVisible();
     await expect(page.getByText(`You paid ${payee.username}`, { exact: true })).toHaveCount(3);
 
     await login(page, payee);
@@ -144,7 +144,7 @@ test.describe("Atomic Payment recording", () => {
       await expect(confirmations).toHaveCount(remaining - 1);
     }
     await page.reload();
-    await expect(page.getByText("-€20.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("-20.00", { exact: true })).toBeVisible();
     const completed = await payments(request, scenario);
     expect(completed).toHaveLength(3);
     expect(completed).toEqual(expect.arrayContaining([
@@ -159,7 +159,7 @@ test.describe("Atomic Payment recording", () => {
     await seedSharedDebts(request, scenario);
     await login(page, payer);
     await page.goto(`/friends/${payee.id}`);
-    await expect(page.getByText("-€100.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("-100.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /settle debt/i }).click();
     const modal = page.getByRole("dialog");
     await modal.getByRole("spinbutton").first().fill("120.00");
@@ -183,6 +183,6 @@ test.describe("Atomic Payment recording", () => {
     await expect(modal).toBeHidden();
     expect(await payments(request, scenario)).toHaveLength(3);
     await page.reload();
-    await expect(page.getByText("+€20.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("+20.00", { exact: true })).toBeVisible();
   });
 });
