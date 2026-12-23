@@ -44,8 +44,8 @@ links go on working until they are demoted while only admins may add members, or
 can turn them off like anyone else who may add members.
 
 A link is judged by its creator's authority at that moment, so it is not switched off for good when that
-authority ends. If the creator gets it back within the seven days, for example by rejoining, the link
-works again. Turning links off and removing someone are permanent.
+authority ends. If the creator gets it back within the seven days, by rejoining or because the owner lets
+members add people again, the link works again. Turning links off and removing someone are permanent.
 
 A platform admin who is not in the group can turn its links off but cannot create one. The link would
 rest on a membership that does not exist.
