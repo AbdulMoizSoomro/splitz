@@ -68,7 +68,9 @@ describe("Register", () => {
         lastName: "Doe",
         password: "password123",
       });
-      expect(mockNavigate).toHaveBeenCalledWith("/login");
+      expect(mockNavigate).toHaveBeenCalledWith("/login", {
+        state: { registeredAs: "newuser" },
+      });
     });
   });
 });

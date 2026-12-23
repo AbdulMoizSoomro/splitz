@@ -327,7 +327,7 @@ export function useInterpersonalFriend(friendId: number) {
       allocations?: { groupId: number; amount: number }[];
     }) => paymentRecorder.createSettlement(data),
     onSuccess: () => {
-      invalidations.settlementMutated(invalidate, currentUserId, friendId);
+      invalidations.moneyChanged(invalidate);
     },
   });
 
@@ -335,7 +335,7 @@ export function useInterpersonalFriend(friendId: number) {
     mutationFn: ({ settlementId, amount }: { settlementId: number; amount: number }) =>
       settlementService.updateSettlement(settlementId, { amount }),
     onSuccess: () => {
-      invalidations.settlementMutated(invalidate, currentUserId, friendId);
+      invalidations.moneyChanged(invalidate);
     },
   });
 
@@ -343,9 +343,12 @@ export function useInterpersonalFriend(friendId: number) {
     mutationFn: (settlementId: number) =>
       settlementService.confirmSettlement(settlementId),
     onSuccess: () => {
-      invalidations.settlementMutated(invalidate, currentUserId, friendId);
+      invalidations.moneyChanged(invalidate);
     },
   });
+
+  // What the page states as fact. If one of these failed, a zero would read as "settled up".
+  const essentialQueries = [friendQuery, balanceQuery, groupsQuery, settlementsQuery];
 
   return {
     currentUserId,
@@ -356,11 +359,13 @@ export function useInterpersonalFriend(friendId: number) {
     groupBalances: balanceQuery.data?.groupBalances ?? [],
     sharedGroups,
     activityFeed,
-    isLoading:
-      friendQuery.isLoading ||
-      balanceQuery.isLoading ||
-      groupsQuery.isLoading ||
-      settlementsQuery.isLoading,
+    isLoading: essentialQueries.some((query) => query.isLoading),
+    isError: essentialQueries.some((query) => query.isLoadingError),
+    retry: () => {
+      essentialQueries
+        .filter((query) => query.isLoadingError)
+        .forEach((query) => void query.refetch());
+    },
     mutations: {
       sendFriendRequest: sendFriendRequestMutation,
       cancelFriendRequest: cancelFriendRequestMutation,

@@ -84,9 +84,9 @@ describe("interpersonal module", () => {
 
   describe("autoAllocateSettlement", () => {
     const groupBalances = [
-      { groupId: 1, groupName: "Vacation", balance: -50 }, // User owes $50
-      { groupId: 2, groupName: "Groceries", balance: -30 }, // User owes $30
-      { groupId: 3, groupName: "Rent", balance: 100 }, // Friend owes user $100
+      { groupId: 1, groupName: "Vacation", balance: -50 }, // User owes €50
+      { groupId: 2, groupName: "Groceries", balance: -30 }, // User owes €30
+      { groupId: 3, groupName: "Rent", balance: 100 }, // Friend owes user €100
     ];
 
     it("automatically allocates PAY amount to groups where user owes money", () => {
@@ -96,7 +96,7 @@ describe("interpersonal module", () => {
         groupBalances,
       });
 
-      // Should allocate $50 to group 1, and remaining $10 to group 2
+      // Should allocate €50 to group 1, and remaining €10 to group 2
       expect(allocations).toEqual({
         1: 50,
         2: 10,
@@ -110,7 +110,7 @@ describe("interpersonal module", () => {
         groupBalances,
       });
 
-      // Should allocate $70 to group 3
+      // Should allocate €70 to group 3
       expect(allocations).toEqual({
         3: 70,
       });
@@ -123,7 +123,7 @@ describe("interpersonal module", () => {
         groupBalances,
       });
 
-      // Total owed across groups for PAY is $50 + $30 = $80.
+      // Total owed across groups for PAY is €50 + €30 = €80.
       expect(allocations).toEqual({
         1: 50,
         2: 30,

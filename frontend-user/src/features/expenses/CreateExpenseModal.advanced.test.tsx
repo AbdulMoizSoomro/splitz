@@ -223,7 +223,7 @@ describe("ExpenseModal Advanced Splits", () => {
     fireEvent.change(adjInputs[1], { target: { value: "2" } });
 
     expect(
-      screen.getByText(/adjustments must sum to \$0.00/i),
+      screen.getByText(/adjustments must sum to €0.00/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add expense/i })).toBeDisabled();
   });

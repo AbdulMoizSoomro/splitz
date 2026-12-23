@@ -16,6 +16,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { isActivePath } from "@/lib/navigation"
 
 const navItems = [
   {
@@ -64,7 +65,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar {...props}>
       <SidebarHeader className="h-16 flex items-center justify-center border-b border-sidebar-border">
-        <h1 className="text-xl font-bold text-primary">Splitz</h1>
+        <p className="text-xl font-bold text-brand">Splitz</p>
       </SidebarHeader>
       <SidebarContent>
         {navItems.map((group) => (
@@ -75,7 +76,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 {group.items.map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
-                      isActive={location.pathname === item.url}
+                      isActive={isActivePath(location.pathname, item.url)}
                       render={<Link to={item.url} />}
                     >
                       <item.icon className="w-5 h-5 mr-2" />
@@ -95,7 +96,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 onClick={() => void handleLogout()}
-                className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                className="text-negative hover:bg-negative/10 hover:text-negative"
               >
                 <LogOut className="w-5 h-5 mr-2" />
                 <span>Logout</span>

@@ -112,14 +112,13 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
       // the later "excluded" assertion could pass vacuously against a plan that never netted.
       console.log("BASELINE: confirming a settlement plan exists while Bob is opted in...");
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
-      // Scoping to the card is what makes the later "excluded" assertion trustworthy: this card
-      // renders null when its query errors, so seeing it proves the plan really loaded.
+      // The card only carries this test id once the plan has loaded, so finding it proves that the
+      // later assertions are about a real plan.
       const planCard = pageAlice.getByTestId("simplification-plan-card");
       await expect(planCard).toBeVisible({ timeout: 20000 });
       await expect(planCard.getByText(/Suggested Settlement Plan/i)).toBeVisible({ timeout: 10000 });
-      await expect(planCard.getByText(new RegExp(bobName, "i"))).toBeVisible({ timeout: 20000 });
-      // $50 appears both in the transaction row and in the Total Debt Volume metric.
-      await expect(planCard.getByText(/\$50\.00/).first()).toBeVisible({ timeout: 20000 });
+      const bobsDebt = planCard.getByRole("listitem").filter({ hasText: "Bob User owes you" });
+      await expect(bobsDebt).toContainText("€50.00", { timeout: 20000 });
       await expect(planCard.getByText(/opted out of debt netting/i)).toHaveCount(0, {
         timeout: 10000,
       });
@@ -141,13 +140,10 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
       await expect(planCardAfter.getByText(/opted out of debt netting/i)).toBeVisible({
         timeout: 20000,
       });
-      // Bob is no longer netted: his suggested transaction is gone from the plan.
-      await expect(planCardAfter.getByText(new RegExp(bobName, "i"))).toHaveCount(0, {
-        timeout: 15000,
-      });
+      // Opting out changes how Bob's debt is settled, not what he owes: it is listed as it was made.
       await expect(
-        planCardAfter.getByText(/all balances are settled/i),
-      ).toBeVisible({ timeout: 15000 });
+        planCardAfter.getByRole("listitem").filter({ hasText: "Bob User owes you" }),
+      ).toContainText("€50.00", { timeout: 15000 });
 
       console.log("Verifying Bob's group view explains the exclusion came from Settings...");
       await pageBob.goto("/groups");
@@ -170,8 +166,7 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
       const planCardBack = pageBob.getByTestId("simplification-plan-card");
       await expect(planCardBack).toBeVisible({ timeout: 20000 });
       // Bob is the payer, so he sees the Settle control again once netting applies to him.
-      // Matched loosely: the button's accessible name comes from aria-label
-      // ("Settle 50.00 to <user>"), which overrides its visible "Settle" text.
+      // Matched loosely: the button is named after the person, as in "Settle with Alice User".
       await expect(planCardBack.getByRole("button", { name: /Settle/i })).toBeVisible({
         timeout: 20000,
       });
@@ -217,7 +212,7 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
     expect(group.ok(), "create the debt-chain group").toBeTruthy();
     const { id: groupId } = await group.json();
 
-    // Bob owes Alice $100 and Charlie owes Bob $100. Bob's total is zero, but
+    // Bob owes Alice €100 and Charlie owes Bob €100. Bob's total is zero, but
     // opting out must preserve both obligations instead of bypassing him.
     for (const [payer, debtor] of [[alice, bob], [bob, charlie]]) {
       const expense = await request.post(`/api/expense/groups/${groupId}/expenses`, {
@@ -230,7 +225,7 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
           splits: [{ userId: debtor.id, splitValue: 100 }],
         },
       });
-      expect(expense.ok(), "create an original $100 debt").toBeTruthy();
+      expect(expense.ok(), "create an original €100 debt").toBeTruthy();
     }
 
     await loginUser(page, bob.username);
@@ -243,9 +238,9 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
     };
     const plan = page.getByTestId("simplification-plan-card");
     await openBalances();
-    const simplifiedDebt = plan.getByText(new RegExp(`${charlie.username}\\s*${alice.username}`));
-    await expect(simplifiedDebt).toBeVisible();
-    await expect(simplifiedDebt.locator("../../..").getByText("$100.00", { exact: true })).toBeVisible();
+    const debts = plan.getByRole("listitem");
+    // Simplified, Bob is bypassed: Charlie pays Alice directly.
+    await expect(debts).toHaveText([/Charlie User owes Alice User€100\.00/]);
     await expect(plan.getByText(/opted out of debt netting/i)).toHaveCount(0);
 
     await page.goto("/settings");
@@ -257,31 +252,25 @@ test.describe("[E2E] Account-Level Debt Simplification Opt-Out", () => {
 
     await openBalances();
     await expect(plan.getByText(/opted out of debt netting/i)).toBeVisible();
-    await expect(plan.getByText(/all balances are settled/i)).toBeVisible();
-    await expect(plan.getByText(alice.username, { exact: true })).toHaveCount(0);
-    await expect(plan.getByText(charlie.username, { exact: true })).toHaveCount(0);
-    const rawDebts = page.locator('[data-slot="card"]').filter({ hasText: "All Raw Group Debts" });
-    await expect(rawDebts.getByText("owes", { exact: true })).toHaveCount(2);
-    for (const [from, to] of [[bob, alice], [charlie, bob]]) {
-      const debt = rawDebts.getByText(new RegExp(`${from.username}\\s*owes\\s*${to.username}`));
-      await expect(debt).toBeVisible();
-      await expect(debt.locator("..").getByText("$100.00", { exact: true })).toBeVisible();
-    }
+    // Both original debts are back, and the shortcut around Bob is gone.
+    await expect(debts).toHaveText([
+      /You owe Alice User€100\.00/,
+      /Charlie User owes you€100\.00/,
+    ]);
 
     await page.goto("/friends");
     await expect(page.getByText("Temporary Friends", { exact: true })).toHaveCount(2);
     await expect(page.getByText(`@${alice.username}`, { exact: true }).locator("..")
-      .getByText("You owe $100.00", { exact: true })).toBeVisible();
+      .getByText("You owe €100.00", { exact: true })).toBeVisible();
     await expect(page.getByText(`@${charlie.username}`, { exact: true }).locator("..")
-      .getByText("Owes you $100.00", { exact: true })).toBeVisible();
+      .getByText("Owes you €100.00", { exact: true })).toBeVisible();
 
     await page.goto("/settings");
     await accountSwitch.click();
     await expect(accountSwitch).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("account-opt-out-notice")).not.toBeVisible();
     await openBalances();
-    await expect(simplifiedDebt).toBeVisible();
-    await expect(simplifiedDebt.locator("../../..").getByText("$100.00", { exact: true })).toBeVisible();
+    await expect(debts).toHaveText([/Charlie User owes Alice User€100\.00/]);
     await expect(plan.getByText(/opted out of debt netting/i)).toHaveCount(0);
     await page.goto("/friends");
     await expect(page.getByText("No friends added yet.", { exact: true })).toBeVisible();

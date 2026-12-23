@@ -17,7 +17,12 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   const [isSelfDemoteModalOpen, setIsSelfDemoteModalOpen] = useState(false);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
 
-  const { data: group, isLoading: isGroupLoading } = useQuery({
+  const {
+    data: group,
+    isLoading: isGroupLoading,
+    error: groupError,
+    refetch: refetchGroup,
+  } = useQuery({
     queryKey: queryKeys.group(groupId),
     queryFn: () => groupService.getGroup(groupId),
     enabled: !!groupId,
@@ -109,6 +114,12 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   return {
     group,
     isGroupLoading,
+    // A 403 or 404 is an answer: there is no such group for this user. Anything else is a failure.
+    isGroupError:
+      !group &&
+      !!groupError &&
+      !(axios.isAxiosError(groupError) && [403, 404].includes(groupError.response?.status ?? 0)),
+    refetchGroup,
     friends,
     isFriendsLoading,
     memberNames,

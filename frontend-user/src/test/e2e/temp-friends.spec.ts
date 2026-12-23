@@ -85,7 +85,7 @@ async function addEqualExpense(
   await pagePayer.locator("#description").fill(description);
   await pagePayer.locator("#amount").fill(amount);
 
-  await pagePayer.getByRole("dialog").getByRole("button", { name: "Add Expense", exact: true }).click();
+  await pagePayer.getByRole("dialog").getByRole("button", { name: /^add expense$/i }).click();
   await expect(pagePayer.getByRole("dialog")).toBeHidden({ timeout: 15000 });
 }
 
@@ -119,8 +119,8 @@ test.describe("[E2E] Temporary Friends List", () => {
       const groupName = `Shared Group ${ts}`;
       await createGroupWithMember(pageAlice, groupName, "Bob");
 
-      // 5. Alice adds an expense (Alice pays $10, shared with Bob)
-      //    Bob will owe Alice $5
+      // 5. Alice adds an expense (Alice pays €10, shared with Bob)
+      //    Bob will owe Alice €5
       await pageAlice.goto("/groups");
       const groupCard = pageAlice.locator(".bg-card", { hasText: groupName });
       await groupCard.getByRole("button", { name: /add expense/i }).click();
@@ -204,12 +204,12 @@ test.describe("[E2E] Temporary Friends List", () => {
       await sendFriendRequest(pageAlice, bobName);
       await acceptFriendRequest(pageBob, aliceName);
 
-      // 3. Create Group 1 and add $20 expense (Bob owes $10)
+      // 3. Create Group 1 and add €20 expense (Bob owes €10)
       const group1Name = `Trip Group ${ts}`;
       await createGroupWithMember(pageAlice, group1Name, "Bob");
       await addEqualExpense(pageAlice, group1Name, "Tickets", "20.00");
 
-      // 4. Create Group 2 and add $10 expense (Bob owes $5)
+      // 4. Create Group 2 and add €10 expense (Bob owes €5)
       const group2Name = `Dinner Group ${ts}`;
       await createGroupWithMember(pageAlice, group2Name, "Bob");
       await addEqualExpense(pageAlice, group2Name, "Dinner", "10.00");
@@ -252,7 +252,7 @@ test.describe("[E2E] Temporary Friends List", () => {
       expect(bobCounterparty.balance).toBe(15);
       expect(bobCounterparty.groups).toHaveLength(2);
 
-      // 9. Assert UI renders both group badges and the netted balance ($15.00)
+      // 9. Assert UI renders both group badges and the netted balance (€15.00)
       await expect(pageAlice.getByTitle("Temporary Friends")).toBeVisible({
         timeout: 15000,
       });

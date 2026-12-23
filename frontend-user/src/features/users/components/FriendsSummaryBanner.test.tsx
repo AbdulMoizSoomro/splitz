@@ -15,13 +15,13 @@ describe("FriendsSummaryBanner", () => {
     );
 
     expect(screen.getByText(/you are owed/i)).toBeInTheDocument();
-    expect(screen.getByText("$150.50")).toBeInTheDocument();
+    expect(screen.getByText("€150.50")).toBeInTheDocument();
 
     expect(screen.getByText(/you owe/i)).toBeInTheDocument();
-    expect(screen.getByText("$50.00")).toBeInTheDocument();
+    expect(screen.getByText("€50.00")).toBeInTheDocument();
 
     expect(screen.getByText(/net balance/i)).toBeInTheDocument();
-    expect(screen.getByText("+$100.50")).toBeInTheDocument();
+    expect(screen.getByText("+€100.50")).toBeInTheDocument();
   });
 
   it("renders negative net balance correctly", () => {
@@ -35,7 +35,7 @@ describe("FriendsSummaryBanner", () => {
       />,
     );
 
-    expect(screen.getByText("-$60.00")).toBeInTheDocument();
+    expect(screen.getByText("-€60.00")).toBeInTheDocument();
   });
 
   it("renders settled zero net balance", () => {
@@ -49,7 +49,7 @@ describe("FriendsSummaryBanner", () => {
       />,
     );
 
-    const zeroElements = screen.getAllByText("$0.00");
+    const zeroElements = screen.getAllByText("€0.00");
     expect(zeroElements).toHaveLength(3);
   });
 });

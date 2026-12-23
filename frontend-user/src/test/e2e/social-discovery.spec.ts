@@ -206,7 +206,7 @@ test.describe("[E2E] Social Discovery and Group Exit", () => {
         "Debtor",
       );
 
-      // 5. Payer creates an expense (equal split): $20 → each owes $10
+      // 5. Payer creates an expense (equal split): €20 → each owes €10
       await pagePayer.goto("/groups");
       const groupCard = pagePayer.locator(".bg-card", { hasText: groupName });
       await groupCard.getByRole("button", { name: /add expense/i }).click();
@@ -235,9 +235,9 @@ test.describe("[E2E] Social Discovery and Group Exit", () => {
       await expect(leaveModal).toBeVisible();
 
       // 8. Verify the outstanding balance warning is shown.
-      // The debtor owes $10 from the $20 equal-split expense, so leaving must be blocked.
+      // The debtor owes €10 from the €20 equal-split expense, so leaving must be blocked.
       await expect(
-        leaveModal.getByText(/cannot leave this group while you have (an outstanding balance|pending unconfirmed payments)/i),
+        leaveModal.getByText(/you still owe €10\.00 here/i),
       ).toBeVisible({ timeout: 15000 });
 
       // 9. Verify the "Leave Group" confirm button is disabled

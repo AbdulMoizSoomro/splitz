@@ -24,6 +24,8 @@ export function useFriendDetailSession() {
     sharedGroups,
     activityFeed: unifiedActivity,
     isLoading,
+    isError,
+    retry,
     mutations,
   } = interpersonal;
 
@@ -62,6 +64,8 @@ export function useFriendDetailSession() {
     sharedGroups,
     unifiedActivity,
     isLoading,
+    isError,
+    retry,
     groupNameMap,
     groupBalancesMap,
     isSettlementModalOpen: settlementEditing.isSettlementModalOpen,

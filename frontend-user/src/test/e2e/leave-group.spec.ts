@@ -92,7 +92,7 @@ test.describe("Leave Group", () => {
         .click();
 
       await modal
-        .getByRole("button", { name: "Create Group", exact: true })
+        .getByRole("button", { name: /^create group$/i })
         .click();
       await expect(modal).not.toBeVisible();
 

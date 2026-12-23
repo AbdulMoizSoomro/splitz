@@ -77,7 +77,7 @@ test.describe("[E2E] Settlement Lifecycle", () => {
       await expenseModal.getByRole("button", { name: /add expense/i }).click();
       await expect(expenseModal).not.toBeVisible();
 
-      // Alice should see Bob owes her $20
+      // Alice should see Bob owes her €20
       console.log("Verifying Alice sees debt...");
       await pageAlice.reload();
       await expect(pageAlice.getByText(/you are owed/i)).toBeVisible({ timeout: 10000 });
@@ -92,7 +92,7 @@ test.describe("[E2E] Settlement Lifecycle", () => {
       await pageBob.getByRole("button", { name: /settle/i }).first().click();
       const settleModal = pageBob.getByRole("dialog", { name: /record payment/i });
       await expect(settleModal).toBeVisible();
-      await settleModal.getByRole("button", { name: /confirm & mark paid/i }).click();
+      await settleModal.getByRole("button", { name: "Record payment" }).click();
       await expect(settleModal).not.toBeVisible();
 
       // 4. Bob sees "Waiting for confirmation"

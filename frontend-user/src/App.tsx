@@ -21,6 +21,7 @@ const FriendsPage = lazy(() => import("./features/users/FriendsPage"));
 const FriendDetailPage = lazy(() => import("./features/users/FriendDetailPage"));
 const ActivityPage = lazy(() => import("./features/activity/ActivityPage"));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
+const NotFoundPage = lazy(() => import("./components/layout/NotFoundPage"));
 
 function App() {
   return (
@@ -37,6 +38,7 @@ function App() {
             <Route path="/groups/:id" element={<GroupDetails />} />
             <Route path="/activity" element={<ActivityPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
       </Suspense>

@@ -83,7 +83,7 @@ test.describe("[E2E] Collaborative Expenses", () => {
       await pageBob.getByRole("button", { name: /save changes/i }).click();
       
       await expect(pageBob.getByText(/Updated Lunch by Bob/i).first()).toBeVisible();
-      await expect(pageBob.getByText(/amount: 30.00 -> 40.00/i)).toBeVisible();
+      await expect(pageBob.getByText(/amount: 30.00 → 40.00/i)).toBeVisible();
 
       // 4.1 Verify Story 7: Last edited by [Name]
       await pageBob.getByLabel(/Actions for Updated Lunch by Bob/i).first().click();

@@ -46,6 +46,8 @@ export const queryKeys = {
   sharedExpenses: (friendId: Id, groupIds: number[]) =>
     ["shared-expenses", friendId, groupIds] as const,
   userBalances: (userId: Id) => ["user-balances", userId] as const,
+  counterparties: (userId: Id) => ["counterparties", userId] as const,
+  globalActivity: () => ["global-activity"] as const,
   tempFriends: (userId: Id) => ["temp-friends", userId] as const,
   userSearch: (query: string) => ["users", "search", query] as const,
 
@@ -72,16 +74,35 @@ export function bindInvalidations(queryClient: {
     queryClient.invalidateQueries({ queryKey: key });
 }
 
+/** The first part of every query key whose data shows money. */
+const MONEY_QUERIES = [
+  "expenses",
+  "group-activity",
+  "group-balances",
+  "group-settlements",
+  "group-simplification-plan",
+  "user-balances",
+  "counterparties",
+  "friend-balance",
+  "friend-settlements",
+  "shared-expenses",
+  "global-activity",
+] as const;
+
 /**
  * Bundles the keys each mutation class must refresh, so components stop
  * hand-rolling the same `invalidateQueries` triples.
  */
 export const invalidations = {
-  /** A group expense was created / updated / deleted. */
-  expenseMutated(invalidate: Invalidate, groupId: Id): void {
-    invalidate(queryKeys.expenses(groupId));
-    invalidate(queryKeys.groupActivity(groupId));
-    invalidate(queryKeys.groupBalances(groupId));
+  /**
+   * Money moved: an expense or payment was recorded, changed, confirmed or deleted, or debts are
+   * now simplified differently. Any balance on screen may be out of date.
+   *
+   * Refreshes by name rather than by id, because one payment to a friend can settle several groups
+   * at once. Queries that no open screen uses are only marked stale, so this stays cheap.
+   */
+  moneyChanged(invalidate: Invalidate): void {
+    for (const name of MONEY_QUERIES) invalidate([name]);
   },
 
   /** A friendship (or friend request) edge changed for `userId`. */
@@ -90,13 +111,6 @@ export const invalidations = {
     invalidate(queryKeys.tempFriends(userId));
     invalidate(queryKeys.userBalances(userId));
     invalidate(queryKeys.friendRequests(userId));
-  },
-
-  /** A settlement between `currentUserId ↔ friendId` was recorded/updated/confirmed. */
-  settlementMutated(invalidate: Invalidate, currentUserId: Id, friendId: Id): void {
-    invalidate(queryKeys.friendBalance(currentUserId, friendId));
-    invalidate(queryKeys.friendSettlements(currentUserId, friendId));
-    invalidate(queryKeys.userBalances(currentUserId));
   },
 };
 

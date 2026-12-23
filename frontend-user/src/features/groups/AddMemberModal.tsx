@@ -27,6 +27,7 @@ const AddMemberModal = ({ isOpen, onClose, group }: AddMemberModalProps) => {
   const bulkAddMutation = useMutation({
     mutationFn: () => groupService.bulkAddMembers(group.id, selectedUserIds),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["groups"] });
       queryClient.invalidateQueries({ queryKey: ["group", group.id] });
       queryClient.invalidateQueries({ queryKey: ["group-balances", group.id] });
       toast.success("Members added successfully");
@@ -59,22 +60,17 @@ const AddMemberModal = ({ isOpen, onClose, group }: AddMemberModalProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleClose(); }}>
-      <DialogContent className="max-w-lg bg-white">
-        <DialogHeader className="border-b border-gray-200 pb-3">
-          <DialogTitle className="text-xl font-semibold text-gray-900">Add Members</DialogTitle>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold">Add members</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div>
-            <label className="text-sm font-medium text-gray-700 mb-2 block">
-              Select People to Add
-            </label>
-            <MemberPicker
-              selectedIds={selectedUserIds}
-              onToggle={toggleUser}
-              excludeIds={existingMemberIds}
-              placeholder="Search friends or system users..."
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <MemberPicker
+            selectedIds={selectedUserIds}
+            onToggle={toggleUser}
+            excludeIds={existingMemberIds}
+            placeholder="Search by name or username"
+          />
 
           <div className="flex gap-3 pt-2">
             <Button

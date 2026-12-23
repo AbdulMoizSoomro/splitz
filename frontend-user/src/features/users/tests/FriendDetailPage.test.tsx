@@ -62,6 +62,30 @@ describe("FriendDetailPage - Unified Activity Feed", () => {
     });
   });
 
+  it("does not claim that everything is settled when the balance could not be loaded", async () => {
+    (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes("/users/2") ? { id: 2, firstName: "Alice", username: "alice" } : [],
+      }),
+    );
+    (expenseApi.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
+      url.includes("/balances") ? Promise.reject(new Error("503")) : Promise.resolve({ data: [] }),
+    );
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/friends/2"]}>
+          <Routes>
+            <Route path="/friends/:id" element={<FriendDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Couldn't load this person's balance")).toBeInTheDocument();
+    expect(screen.queryByText(/settled up/i)).not.toBeInTheDocument();
+  });
+
   it("should display friendship settlements in the unified list", async () => {
     (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url.includes("/users/2")) {

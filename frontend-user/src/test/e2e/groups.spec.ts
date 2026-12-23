@@ -160,7 +160,7 @@ test.describe("Group Management", () => {
     const modal = page.getByRole("dialog");
     await modal.locator('#group-name').fill(`Role Group ${timestamp}`);
     await modal
-      .getByRole("button", { name: "Create Group", exact: true })
+      .getByRole("button", { name: /^create group$/i })
       .click();
     await page.getByText(`Role Group ${timestamp}`).click();
 

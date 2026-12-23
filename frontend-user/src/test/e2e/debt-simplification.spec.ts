@@ -99,7 +99,7 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
 
       console.log("Verifying Suggested Settlement Plan & Governance Cards...");
       await expect(pageBob.getByText(/Suggested Settlement Plan/i)).toBeVisible({ timeout: 15000 });
-      await expect(pageBob.getByText(/Debt Simplification & Governance/i)).toBeVisible({ timeout: 15000 });
+      await expect(pageBob.getByText("Debt simplification", { exact: true })).toBeVisible({ timeout: 15000 });
 
       console.log("Bob toggles self opt-out...");
       const optOutSwitch = pageBob.getByTestId("user-opt-out-switch");
@@ -117,7 +117,7 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
       await openGroupDetails(pageAlice, groupName);
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
 
-      const globalScopeBtn = pageAlice.locator('[aria-label="Select Global Cross-Group Scope"]');
+      const globalScopeBtn = pageAlice.getByRole("button", { name: "All groups" });
       await expect(globalScopeBtn).toBeVisible({ timeout: 15000 });
 
       await globalScopeBtn.click();
@@ -176,7 +176,7 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
       await expect(groupModal).not.toBeVisible({ timeout: 15000 });
 
       // 5. Add expenses creating transitive debt:
-      // Alice pays $60 split 3 ways (Bob owes $20, Charlie owes $20)
+      // Alice pays €60 split 3 ways (Bob owes €20, Charlie owes €20)
       await openGroupDetails(pageAlice, groupName);
       await pageAlice.getByRole("button", { name: /add expense/i }).first().click();
       const expenseModal1 = pageAlice.getByRole("dialog");
@@ -185,7 +185,7 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
       await expenseModal1.getByRole("button", { name: /add expense/i }).click();
       await expect(expenseModal1).not.toBeVisible({ timeout: 10000 });
 
-      // Bob pays $30 split 3 ways (Alice owes $10, Charlie owes $10)
+      // Bob pays €30 split 3 ways (Alice owes €10, Charlie owes €10)
       await pageBob.goto("/groups");
       await openGroupDetails(pageBob, groupName);
       await pageBob.getByRole("button", { name: /add expense/i }).first().click();
@@ -197,17 +197,17 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
 
       // 6. Check Balances tab with simplification enabled (default):
       // Net balances: Alice +30, Bob 0, Charlie -30.
-      // Transitive netting simplifies this to 1 transaction: Charlie owes Alice $30.
+      // Transitive netting simplifies this to 1 transaction: Charlie owes Alice €30.
       await pageAlice.goto("/groups");
       await openGroupDetails(pageAlice, groupName);
       await pageAlice.getByRole("tab", { name: /balances/i }).click();
 
       await expect(pageAlice.getByText(/Suggested Settlement Plan/i)).toBeVisible({ timeout: 15000 });
-      // In the simplified plan, Charlie owes Alice $30.00
-      const planCard = pageAlice.locator(".border-blue-500\\/20");
-      await expect(planCard.getByText(charlieName)).toBeVisible({ timeout: 10000 });
-      await expect(planCard.getByText("You")).toBeVisible();
-      await expect(planCard.getByText("$30.00").first()).toBeVisible();
+      // In the simplified plan, Charlie owes Alice €30.00
+      const planCard = pageAlice.getByTestId("simplification-plan-card");
+      await expect(planCard.getByRole("listitem")).toHaveText(/Charlie User owes you€30\.00/, {
+        timeout: 10000,
+      });
 
       // 7. Admin (Alice) disables intra-group simplification
       const disableSwitch = pageAlice.getByTestId("enable-simplification-switch");
@@ -220,30 +220,24 @@ test.describe("[E2E] Debt Simplification & Opt-Out Governance", () => {
       ).toBeVisible({ timeout: 15000 });
 
       // 8. Now verify that the debts revert back to the original / raw debts!
-      // In raw debts, Bob owes Alice $10, Charlie owes Bob $10, and Charlie owes Alice $20 (or similar unsimplified breakdown).
-      // Check "All Raw Group Debts" card:
-      // It should NOT show the single transitive $30 debt (Charlie owes Alice $30).
-      // It SHOULD show Bob's debt (Bob owes Alice $10 or Charlie owes Bob $10).
-      const rawDebtsCard = pageAlice.locator(".bg-card", { hasText: "All Raw Group Debts" });
-      await expect(rawDebtsCard).toBeVisible();
+      // In raw debts, Bob owes Alice €10, Charlie owes Bob €10, and Charlie owes Alice €20 (or similar unsimplified breakdown).
+      // The list no longer shows the single transitive €30 debt, but the three original ones.
+      const debts = pageAlice.getByTestId("group-debts-card").getByRole("listitem");
+      await expect(debts).toHaveCount(3, { timeout: 10000 });
+      await expect(debts.filter({ hasText: "Charlie User owes you" })).toContainText("€20.00");
+      await expect(debts.filter({ hasText: "Bob User owes you" })).toContainText("€10.00");
+      await expect(debts.filter({ hasText: "Charlie User owes Bob User" })).toContainText("€10.00");
 
-      // Check if Bob and Charlie appear with direct debts in the raw debts:
-      await expect(rawDebtsCard.getByText(new RegExp(`${bobName}.*owes.*${aliceName}`, "i"))).toBeVisible({
-        timeout: 10000,
-      });
-      await expect(rawDebtsCard.getByText(new RegExp(`${charlieName}.*owes.*${bobName}`, "i"))).toBeVisible({
-        timeout: 10000,
-      });
-
-      // Also on Bob's page: Bob should see direct debts (Bob owes Alice $10)
+      // Also on Bob's page: Bob should see direct debts (Bob owes Alice €10)
       await pageBob.goto("/groups");
       await openGroupDetails(pageBob, groupName);
       await pageBob.getByRole("tab", { name: /balances/i }).click();
 
-      // When unsimplified, Bob owes Alice $10 (Direct), so Bob should NOT see "You don't owe anything directly!"
-      await expect(pageBob.getByText(/You don't owe anything directly!/i)).not.toBeVisible({ timeout: 10000 });
-      await expect(pageBob.locator(".text-destructive", { hasText: "$10.00" })).toBeVisible();
-      await expect(pageBob.locator(".text-emerald-500", { hasText: "$10.00" })).toBeVisible();
+      // Simplified, Bob was even. With the original debts he owes Alice and is owed by Charlie.
+      const bobsDebts = pageBob.getByTestId("group-debts-card").getByRole("listitem");
+      await expect(bobsDebts.filter({ hasText: "You owe Alice User" })).toContainText("€10.00");
+      await expect(bobsDebts.filter({ hasText: "Charlie User owes you" })).toContainText("€10.00");
+      await expect(pageBob.getByText(/you don't owe anything/i)).toHaveCount(0);
     } finally {
       await ctxAlice.close();
       await ctxBob.close();

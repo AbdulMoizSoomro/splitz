@@ -43,10 +43,10 @@ describe("SimplificationSettingsCard", () => {
 
     renderComponent({ groupId: 1, isAdminOrOwner: true, currentUserId: 1 });
 
-    expect(await screen.findByText("Debt Simplification & Governance")).toBeInTheDocument();
-    expect(screen.getByText("Enable Smart Debt Reduction")).toBeInTheDocument();
-    expect(screen.getByLabelText("Select Intra-Group Scope")).toBeInTheDocument();
-    expect(screen.getByLabelText("Select Global Cross-Group Scope")).toBeInTheDocument();
+    expect(await screen.findByText("Debt simplification")).toBeInTheDocument();
+    expect(screen.getByText("Simplify debts in this group")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "This group only" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All groups" })).toBeInTheDocument();
   });
 
   it("hides admin governance controls for regular member user", async () => {
@@ -61,9 +61,9 @@ describe("SimplificationSettingsCard", () => {
 
     renderComponent({ groupId: 1, isAdminOrOwner: false, currentUserId: 2 });
 
-    expect(await screen.findByText("Debt Simplification & Governance")).toBeInTheDocument();
-    expect(screen.queryByText("Enable Smart Debt Reduction")).not.toBeInTheDocument();
-    expect(screen.getByText("Opt Out of Debt Netting")).toBeInTheDocument();
+    expect(await screen.findByText("Debt simplification")).toBeInTheDocument();
+    expect(screen.queryByText("Simplify debts in this group")).not.toBeInTheDocument();
+    expect(screen.getByText("Leave my debts as they are")).toBeInTheDocument();
   });
 
   it("calls updateSimplificationSettings when admin toggles governance switch", async () => {
@@ -82,7 +82,7 @@ describe("SimplificationSettingsCard", () => {
 
     renderComponent({ groupId: 1, isAdminOrOwner: true, currentUserId: 1 });
 
-    const toggle = await screen.findByLabelText("Enable Debt Simplification");
+    const toggle = await screen.findByLabelText("Simplify debts in this group");
     fireEvent.click(toggle);
 
     await waitFor(() => {
@@ -109,7 +109,7 @@ describe("SimplificationSettingsCard", () => {
 
     renderComponent({ groupId: 1, isAdminOrOwner: false, currentUserId: 1 });
 
-    const optOutToggle = await screen.findByLabelText("Opt out of debt simplification");
+    const optOutToggle = await screen.findByLabelText("Leave my debts as they are");
     fireEvent.click(optOutToggle);
 
     await waitFor(() => {

@@ -202,10 +202,11 @@ describe("buildCardView (expenses)", () => {
       resolver,
     );
     expect(card.title).toBe('You paid for "Dinner"');
-    expect(card.amountLabel).toBe("+ $100.00");
+    expect(card.amountLabel).toBe("€100.00");
+    expect(card.amountCaption).toBe("you lent");
     expect(card.amountTone).toBe("positive");
     expect(card.variant).toBe("expense-payer");
-    expect(card.footerLabel).toBe("Total Expense: $100.00");
+    expect(card.subdetail).toBe("You paid €100.00");
     expect(card.group?.name).toBe("Ski");
   });
 
@@ -223,7 +224,8 @@ describe("buildCardView (expenses)", () => {
       resolver,
     );
     expect(card.title).toBe('User 2 paid for "Dinner"');
-    expect(card.amountLabel).toBe("- $40.00");
+    expect(card.amountLabel).toBe("€40.00");
+    expect(card.amountCaption).toBe("you owe");
     expect(card.amountTone).toBe("negative");
     expect(card.variant).toBe("expense-owe");
   });
@@ -234,7 +236,8 @@ describe("buildCardView (expenses)", () => {
       1,
       resolver,
     );
-    expect(card.amountLabel).toBe("$0.00");
+    expect(card.amountLabel).toBe("");
+    expect(card.amountCaption).toBe("not involved");
     expect(card.amountTone).toBe("neutral");
     expect(card.variant).toBe("expense-uninvolved");
   });
@@ -249,19 +252,34 @@ describe("buildCardView (expenses)", () => {
   });
 });
 
+describe("buildCardView (dates)", () => {
+  it("shows no time for an expense, which is recorded by day", () => {
+    const card = buildCardView(entry(expense(1, "2026-01-05")), 1, resolver);
+    expect(card.dateLabel).toContain("Jan 5");
+    expect(card.timeLabel).toBe("");
+  });
+
+  it("shows the time of a payment", () => {
+    const card = buildCardView(entryS(settlement(1, "2026-01-05T09:30:00")), 1, resolver);
+    expect(card.timeLabel).toBe("9:30 AM");
+  });
+});
+
 describe("buildCardView (settlements)", () => {
   it("builds the payer perspective (payer is self)", () => {
     const card = buildCardView(entryS(settlement(1, "2026-01-05T00:00:00.000Z")), 1, resolver);
-    expect(card.title).toBe("You sent a payment to User 2");
-    expect(card.amountLabel).toBe("+ $50.00");
+    expect(card.title).toBe("You paid User 2");
+    expect(card.amountLabel).toBe("€50.00");
+    expect(card.amountCaption).toBe("you sent");
     expect(card.variant).toBe("settlement-payer");
   });
 
   it("builds the payee perspective (payee is self)", () => {
     const s = settlement(1, "2026-01-05T00:00:00.000Z", { payerId: 2, payeeId: 1 });
     const card = buildCardView(entryS(s), 1, resolver);
-    expect(card.title).toBe("User 2 sent you a payment");
-    expect(card.amountLabel).toBe("-$50.00");
+    expect(card.title).toBe("User 2 paid you");
+    expect(card.amountLabel).toBe("€50.00");
+    expect(card.amountCaption).toBe("you received");
     expect(card.variant).toBe("settlement-payee");
   });
 

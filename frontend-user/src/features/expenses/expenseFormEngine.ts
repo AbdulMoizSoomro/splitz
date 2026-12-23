@@ -1,4 +1,6 @@
 import { useReducer, useMemo, useCallback } from "react";
+import { todayIso } from "../../lib/dates";
+import { CURRENCY_SYMBOL, formatMoney, formatSignedMoney } from "../../lib/money";
 import type { Group } from "../../types/group";
 import type {
   Expense,
@@ -30,20 +32,47 @@ interface SplitFormat {
   prefix: string;
   suffix: string;
   label: string;
+  /** One line saying what the numbers next to each person mean. */
+  hint: string;
 }
 
 // --- UI Formatters & Presentation Specs ---
 
 const FORMAT: Record<SplitType, SplitFormat> = {
-  EQUAL: { placeholder: "", prefix: "", suffix: "", label: "equal" },
-  EXACT: { placeholder: "0.00", prefix: "$", suffix: "", label: "exact" },
-  PERCENTAGE: { placeholder: "0", prefix: "", suffix: "%", label: "percentage" },
-  SHARES: { placeholder: "1", prefix: "", suffix: " shares", label: "shares" },
+  EQUAL: {
+    placeholder: "",
+    prefix: "",
+    suffix: "",
+    label: "Equal",
+    hint: "Everyone selected pays the same.",
+  },
+  EXACT: {
+    placeholder: "0.00",
+    prefix: CURRENCY_SYMBOL,
+    suffix: "",
+    label: "Exact",
+    hint: "Enter what each person owes.",
+  },
+  PERCENTAGE: {
+    placeholder: "0",
+    prefix: "",
+    suffix: "%",
+    label: "Percentage",
+    hint: "Enter each person's part of the total. It has to add up to 100%.",
+  },
+  SHARES: {
+    placeholder: "1",
+    prefix: "",
+    suffix: " shares",
+    label: "Shares",
+    hint: "Two shares pay twice as much as one. Useful for couples or longer stays.",
+  },
   ADJUSTMENT: {
     placeholder: "0.00",
-    prefix: "$",
+    prefix: CURRENCY_SYMBOL,
     suffix: "",
-    label: "Fixed Adjustment",
+    label: "Adjustment",
+    hint: "Start from an equal split, then add or take away per person. The changes have to cancel out.",
   },
 };
 
@@ -61,6 +90,10 @@ export function unitSuffix(splitType: SplitType): string {
 
 export function splitTypeLabel(splitType: SplitType): string {
   return FORMAT[splitType].label;
+}
+
+export function splitTypeHint(splitType: SplitType): string {
+  return FORMAT[splitType].hint;
 }
 
 // --- Math & Split Calculations ---
@@ -90,10 +123,12 @@ export function validateSplit(form: SplitFormValues): ValidationResult {
         isValid: isExactValid,
         message: isExactValid
           ? "Fully allocated"
-          : `Remaining: $${(amount - total).toFixed(2)}`,
+          : total > amount
+            ? `Over by ${formatMoney(total - amount)}`
+            : `Remaining: ${formatMoney(amount - total)}`,
         error:
           !isExactValid && amount > 0
-            ? `Total must equal $${amount}`
+            ? `Total must equal ${formatMoney(amount)}`
             : undefined,
       };
     }
@@ -121,8 +156,8 @@ export function validateSplit(form: SplitFormValues): ValidationResult {
         isValid: isAdjValid,
         message: isAdjValid
           ? "Adjustments balanced"
-          : `Offset: ${total > 0 ? "+" : ""}$${total.toFixed(2)}`,
-        error: !isAdjValid ? "Adjustments must sum to $0.00" : undefined,
+          : `Off by ${formatSignedMoney(total)}`,
+        error: !isAdjValid ? `Adjustments must sum to ${formatMoney(0)}` : undefined,
       };
     }
     default:
@@ -130,11 +165,46 @@ export function validateSplit(form: SplitFormValues): ValidationResult {
   }
 }
 
-export function perShare(form: SplitFormValues): string {
-  const { amount, selectedMembers } = form;
-  return amount && selectedMembers.length > 0
-    ? (amount / selectedMembers.length).toFixed(2)
-    : "0.00";
+/**
+ * What each selected member will be charged, worked out the way the server does it: every share is
+ * rounded to the cent and the leftover cents go to the first member. Empty while the split is not
+ * valid, so the form never previews an amount that would not be saved.
+ *
+ * Works in whole cents, and in ten-thousandths for typed percentages and share counts, so floating
+ * point cannot move a result across a rounding boundary.
+ */
+export function previewShares(form: SplitFormValues): Record<number, number> {
+  const { amount, selectedMembers, splitType, splitValues } = form;
+  if (amount <= 0 || selectedMembers.length === 0 || !validateSplit(form).isValid) {
+    return {};
+  }
+
+  const totalCents = Math.round(amount * 100);
+  const scaled = (userId: number, scale: number) =>
+    Math.round(parseAmount(splitValues[userId] ?? "") * scale);
+  const equalCents = Math.round(totalCents / selectedMembers.length);
+  const allShares = selectedMembers.reduce((sum, id) => sum + scaled(id, 10_000), 0);
+
+  const centsFor = (userId: number): number => {
+    switch (splitType) {
+      case "EQUAL":
+        return equalCents;
+      case "EXACT":
+        return scaled(userId, 100);
+      case "PERCENTAGE":
+        return Math.round((totalCents * scaled(userId, 10_000)) / 1_000_000);
+      case "SHARES":
+        return Math.round((totalCents * scaled(userId, 10_000)) / allShares);
+      case "ADJUSTMENT":
+        return equalCents + scaled(userId, 100);
+    }
+  };
+
+  const cents = selectedMembers.map(centsFor);
+  if (splitType !== "EXACT") {
+    cents[0] += totalCents - cents.reduce((sum, c) => sum + c, 0);
+  }
+  return Object.fromEntries(selectedMembers.map((id, i) => [id, cents[i] / 100]));
 }
 
 export function buildSplits(form: SplitFormValues): SplitRequest[] {
@@ -175,10 +245,22 @@ export type ExpenseFormAction =
   | { type: "SET_SPLIT_TYPE"; payload: SplitType }
   | { type: "TOGGLE_MEMBER"; payload: number }
   | { type: "SET_SPLIT_VALUE"; payload: { userId: number; value: string } }
+  | { type: "CHANGE_GROUP"; payload: { group: Group; currentUserId: number } }
   | {
       type: "RESET_FORM";
       payload: { group: Group; currentUserId: number; expense?: Expense };
     };
+
+/**
+ * Everyone in the group, the current user first. The API returns members in no particular order,
+ * and the first person selected takes the odd cent, so without this it would land on someone else
+ * each time.
+ */
+export function orderedMemberIds(group: Group, currentUserId: number): number[] {
+  return group.members
+    .map((member) => member.userId)
+    .sort((a, b) => Number(b === currentUserId) - Number(a === currentUserId) || a - b);
+}
 
 /**
  * Creates the initial state for an expense form.
@@ -205,10 +287,9 @@ export function createInitialExpenseFormState(
       paidBy: expense.paidBy || currentUserId,
       categoryId: expense.categoryId,
       expenseDate:
-        expense.expenseDate?.split("T")[0] ||
-        new Date().toISOString().split("T")[0],
+        expense.expenseDate?.split("T")[0] || todayIso(),
       selectedMembers:
-        expense.splits?.map((s) => s.userId) || group.members.map((m) => m.userId),
+        expense.splits?.map((s) => s.userId) || orderedMemberIds(group, currentUserId),
       splitType,
       splitValues: splitType !== "EQUAL" ? splitsMap : {},
     };
@@ -219,8 +300,8 @@ export function createInitialExpenseFormState(
     amount: "",
     paidBy: currentUserId,
     categoryId: undefined,
-    expenseDate: new Date().toISOString().split("T")[0],
-    selectedMembers: group.members.map((m) => m.userId),
+    expenseDate: todayIso(),
+    selectedMembers: orderedMemberIds(group, currentUserId),
     splitType: "EQUAL",
     splitValues: {},
   };
@@ -276,6 +357,15 @@ export function expenseFormReducer(
           [action.payload.userId]: action.payload.value,
         },
       };
+    case "CHANGE_GROUP": {
+      // What was typed about the expense stays; who paid and who shares it only make sense within
+      // one group.
+      const { paidBy, selectedMembers, splitValues } = createInitialExpenseFormState(
+        action.payload.group,
+        action.payload.currentUserId,
+      );
+      return { ...state, paidBy, selectedMembers, splitValues };
+    }
     case "RESET_FORM":
       return createInitialExpenseFormState(
         action.payload.group,
@@ -326,20 +416,20 @@ export function useExpenseForm(params: {
     [splitFormValues],
   );
 
-  const sharePerPerson = useMemo(
-    () => perShare(splitFormValues),
+  const shares = useMemo(
+    () => previewShares(splitFormValues),
     [splitFormValues],
   );
 
   const isReadyToSubmit = useMemo(
     () =>
-      Boolean(state.description) &&
-      Boolean(state.amount) &&
+      Boolean(state.description.trim()) &&
+      numAmount > 0 &&
       state.selectedMembers.length > 0 &&
       validation.isValid,
     [
       state.description,
-      state.amount,
+      numAmount,
       state.selectedMembers.length,
       validation.isValid,
     ],
@@ -373,7 +463,7 @@ export function useExpenseForm(params: {
     state,
     numAmount,
     validation,
-    sharePerPerson,
+    shares,
     isReadyToSubmit,
 
     // Action dispatchers
@@ -393,6 +483,8 @@ export function useExpenseForm(params: {
       dispatch({ type: "TOGGLE_MEMBER", payload: userId }),
     setSplitValue: (userId: number, value: string) =>
       dispatch({ type: "SET_SPLIT_VALUE", payload: { userId, value } }),
+    changeGroup: (next: Group) =>
+      dispatch({ type: "CHANGE_GROUP", payload: { group: next, currentUserId } }),
     resetForm: () =>
       dispatch({
         type: "RESET_FORM",
@@ -408,6 +500,7 @@ export function useExpenseForm(params: {
       unitPrefix,
       unitSuffix,
       splitTypeLabel,
+      splitTypeHint,
     },
   };
 }

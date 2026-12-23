@@ -57,13 +57,26 @@ describe("queryKeys", () => {
 });
 
 describe("invalidations (the keys a mutation must refresh)", () => {
-  it("expenseMutated refreshes the list, the activity feed and the balances", () => {
+  it("moneyChanged refreshes every query that shows money, whichever group or person it is for", () => {
     const invalidate = vi.fn();
-    invalidations.expenseMutated(invalidate, 9);
-    expect(invalidate).toHaveBeenCalledWith(["expenses", 9]);
-    expect(invalidate).toHaveBeenCalledWith(["group-activity", 9]);
-    expect(invalidate).toHaveBeenCalledWith(["group-balances", 9]);
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    invalidations.moneyChanged(invalidate);
+    const refreshed = invalidate.mock.calls.map(([key]) => key[0]);
+
+    // Each key is built by its own factory, so renaming one without updating the list fails here.
+    const moneyKeys = [
+      queryKeys.expenses(9),
+      queryKeys.groupActivity(9),
+      queryKeys.groupBalances(9),
+      queryKeys.groupSettlements(9),
+      queryKeys.simplificationPlan(9),
+      queryKeys.userBalances(1),
+      queryKeys.counterparties(1),
+      queryKeys.friendBalance(1, 2),
+      queryKeys.friendSettlements(1, 2),
+      queryKeys.sharedExpenses(2, [9]),
+      queryKeys.globalActivity(),
+    ];
+    expect(refreshed.sort()).toEqual(moneyKeys.map((key) => key[0]).sort());
   });
 
   it("friendshipMutated refreshes friends, temp friends, user balances and friend requests", () => {
@@ -74,15 +87,6 @@ describe("invalidations (the keys a mutation must refresh)", () => {
     expect(invalidate).toHaveBeenCalledWith(["user-balances", 1]);
     expect(invalidate).toHaveBeenCalledWith(["friend-requests", 1]);
     expect(invalidate).toHaveBeenCalledTimes(4);
-  });
-
-  it("settlementMutated refreshes the friend balance, settlements and balances", () => {
-    const invalidate = vi.fn();
-    invalidations.settlementMutated(invalidate, 1, 2);
-    expect(invalidate).toHaveBeenCalledWith(["friend-balance", 1, 2]);
-    expect(invalidate).toHaveBeenCalledWith(["friend-settlements", 1, 2]);
-    expect(invalidate).toHaveBeenCalledWith(["user-balances", 1]);
-    expect(invalidate).toHaveBeenCalledTimes(3);
   });
 });
 

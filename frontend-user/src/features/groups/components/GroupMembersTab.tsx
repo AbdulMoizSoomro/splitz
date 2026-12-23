@@ -10,7 +10,9 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { TabsContent } from "@/components/ui/tabs";
-import { Users, UserPlus, MoreVertical, Settings, LogOut } from "lucide-react";
+import { UserPlus, MoreVertical, LogOut } from "lucide-react";
+import { PersonAvatar } from "@/components/person-avatar";
+import { formatMoney } from "../../../lib/money";
 import type { Group } from "../../../types/group";
 import type { GroupGovernance } from "../membershipGating";
 import type { User } from "../../../types/user";
@@ -51,53 +53,46 @@ export function GroupMembersTab({
   updateGroupMutation,
 }: GroupMembersTabProps) {
   const currentUserRole = governance.currentUserRole;
+  const members = [...group.members].sort(
+    (a, b) =>
+      Number(b.userId === userId) - Number(a.userId === userId) ||
+      (memberNames[a.userId] ?? "").localeCompare(memberNames[b.userId] ?? ""),
+  );
 
   return (
     <TabsContent
       value="members"
-      className="h-full overflow-y-auto pr-1 space-y-4 pb-2"
+      className="space-y-6"
     >
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <CardTitle className="flex items-center gap-2">
-            <Users size={20} />
-            <span>Members</span>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="font-semibold">
+            {group.members.length === 1 ? "1 member" : `${group.members.length} members`}
           </CardTitle>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">
-              {group.members.length} members
-            </span>
-            {governance.canManageMembers && (
-              <button
-                aria-label="Add member"
-                onClick={onOpenAddMemberModal}
-                className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors"
-                title="Add Member"
-              >
-                <UserPlus size={16} />
-              </button>
-            )}
-          </div>
+          {governance.canManageMembers && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Add member"
+              onClick={onOpenAddMemberModal}
+            >
+              <UserPlus aria-hidden />
+              Add
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
-          <div className="divide-y divide-gray-100">
-            {group.members.map((member) => {
+          <div className="divide-y divide-border">
+            {members.map((member) => {
               const displayName =
                 memberNames[member.userId] ?? `User ${member.userId}`;
 
-              let badgeClassName =
-                "bg-muted text-foreground border-border hover:bg-muted/80";
-              let roleLabel = "Member";
-
-              if (member.userId === group.createdBy) {
-                badgeClassName =
-                  "bg-purple-100 text-purple-800 border-purple-200 hover:bg-purple-100/80";
-                roleLabel = "Owner";
-              } else if (member.role === "ADMIN") {
-                badgeClassName =
-                  "bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-100/80";
-                roleLabel = "Admin";
-              }
+              const [roleLabel, roleVariant] =
+                member.userId === group.createdBy
+                  ? (["Owner", "owner"] as const)
+                  : member.role === "ADMIN"
+                    ? (["Admin", "admin"] as const)
+                    : (["Member", "member"] as const);
 
               const isCurrentUser = member.userId === userId;
               const isFriend = friends?.some((f) => f.id === member.userId);
@@ -112,26 +107,24 @@ export function GroupMembersTab({
 
               const memberInfoContent = (
                 <>
-                  <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-medium text-sm shrink-0">
-                    {displayName.charAt(0)}
-                  </div>
+                  <PersonAvatar name={displayName} />
                   <div className="flex flex-col text-left">
-                    <span className="text-sm font-medium text-foreground group-hover:text-blue-600 transition-colors">
+                    <span className="text-sm font-medium text-foreground group-hover:underline">
                       {displayName}
                     </span>
                     {!isCurrentUser && (
-                      <span className="text-xs">
+                      <span className="text-sm">
                         {isBalancesLoading ? (
                           <span className="text-muted-foreground font-normal animate-pulse">
                             loading balance...
                           </span>
                         ) : debtToMember ? (
-                          <span className="text-red-500 font-medium">
-                            you owe ${debtToMember.amount.toFixed(2)}
+                          <span className="font-medium text-negative">
+                            you owe {formatMoney(debtToMember.amount)}
                           </span>
                         ) : debtFromMember ? (
-                          <span className="text-green-600 font-medium">
-                            owes you ${debtFromMember.amount.toFixed(2)}
+                          <span className="font-medium text-positive">
+                            owes you {formatMoney(debtFromMember.amount)}
                           </span>
                         ) : (
                           <span className="text-muted-foreground font-normal">
@@ -156,24 +149,22 @@ export function GroupMembersTab({
                   ) : (
                     <Link
                       to={`/friends/${member.userId}`}
-                      className="flex items-center gap-3 hover:opacity-80 transition-opacity group cursor-pointer"
+                      className="group flex items-center gap-3"
                     >
                       {memberInfoContent}
                     </Link>
                   )}
                   <div className="flex items-center gap-2">
                     {isTempFriend && (
-                      <Badge className="bg-orange-100 text-orange-800 border-orange-200 hover:bg-orange-100/80">
-                        Temp Friend
-                      </Badge>
+                      <Badge variant="temp">Temp Friend</Badge>
                     )}
-                    <Badge className={badgeClassName}>{roleLabel}</Badge>
+                    <Badge variant={roleVariant}>{roleLabel}</Badge>
 
                     {/* Role Management Dropdown */}
                     {governance.canManageRoleFor(member.userId) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger
-                          className="p-1 text-muted-foreground hover:text-muted-foreground rounded-full hover:bg-muted"
+                          className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-10"
                           aria-label="Manage role"
                         >
                           <MoreVertical size={16} />
@@ -212,24 +203,20 @@ export function GroupMembersTab({
         </CardContent>
       </Card>
 
-      {/* Relocated Group Settings */}
       {currentUserRole === "OWNER" && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Settings size={20} />
-              <span>Group Settings</span>
-            </CardTitle>
+            <CardTitle className="font-semibold">Group Settings</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex flex-col">
                   <span className="text-sm font-medium text-foreground">
-                    Manage Members
+                    Manage members
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    Allow members to add/remove others
+                  <span className="text-sm text-muted-foreground">
+                    Everyone can add and remove people
                   </span>
                 </div>
                 <Switch
@@ -247,10 +234,10 @@ export function GroupMembersTab({
               <div className="flex items-center justify-between">
                 <div className="flex flex-col">
                   <span className="text-sm font-medium text-foreground">
-                    Collaborative Editing
+                    Collaborative editing
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    Allow members to edit/delete expenses
+                  <span className="text-sm text-muted-foreground">
+                    Everyone can edit and delete any expense
                   </span>
                 </div>
                 <Switch
@@ -269,22 +256,10 @@ export function GroupMembersTab({
         </Card>
       )}
 
-      {/* Relocated Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Actions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Button
-            variant="outline"
-            onClick={onOpenLeaveModal}
-            className="w-full flex items-center justify-center gap-2 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-          >
-            <LogOut size={18} />
-            <span>Leave Group</span>
-          </Button>
-        </CardContent>
-      </Card>
+      <Button variant="destructive" onClick={onOpenLeaveModal}>
+        <LogOut aria-hidden />
+        <span>Leave Group</span>
+      </Button>
     </TabsContent>
   );
 }

@@ -32,7 +32,7 @@ export interface DeriveConnectionsOptions {
  * Compute the 3-metric summary across all connections with non-zero balances.
  */
 export function computeFriendsSummary(
-  connections: UnifiedConnection[],
+  connections: Array<Pick<UnifiedConnection, "balance">>,
 ): FriendsSummary {
   let totalOwed = 0;
   let totalOwe = 0;

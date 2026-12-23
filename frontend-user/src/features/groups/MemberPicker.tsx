@@ -7,6 +7,8 @@ import { useAuthStore } from "../../store/authStore";
 import { useTempFriends } from "../../hooks/useTempFriends";
 import type { User, PaginatedResponse } from "../../types/user";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { PersonAvatar } from "@/components/person-avatar";
 
 interface MemberPickerProps {
   selectedIds: number[];
@@ -118,56 +120,63 @@ const MemberPicker = ({
     <div className="space-y-4">
       <div className="relative">
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          aria-hidden
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
           size={18}
         />
-        <input
+        <Input
           type="text"
           placeholder={placeholder}
+          aria-label={placeholder}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-sm"
+          className="pl-10"
         />
       </div>
 
-      <div className="max-h-48 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-2 space-y-1">
+      <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
         {isLoading ? (
           <div className="flex justify-center py-8">
-            <Loader2 className="animate-spin text-blue-600" size={24} />
+            <Loader2 className="animate-spin text-brand" size={24} />
           </div>
         ) : allDisplayUsers.length > 0 ? (
           allDisplayUsers.map((user) => (
             <div
               key={user.id}
+              role="checkbox"
+              aria-checked={selectedIds.includes(user.id)}
+              tabIndex={0}
               onClick={() => onToggle(user.id)}
-              className={`flex items-center justify-between p-2 rounded-md cursor-pointer transition-colors ${
+              onKeyDown={(e) => {
+                if (e.key === " " || e.key === "Enter") {
+                  e.preventDefault();
+                  onToggle(user.id);
+                }
+              }}
+              className={`flex cursor-pointer items-center justify-between rounded-md border p-2 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${
                 selectedIds.includes(user.id)
-                  ? "bg-blue-50 border-blue-100 border"
-                  : "hover:bg-gray-50"
+                  ? "border-brand/40 bg-brand/10"
+                  : "border-transparent hover:bg-muted"
               }`}
             >
               <div className="flex items-center gap-2 overflow-hidden">
-                <div className="w-8 h-8 flex-shrink-0 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-xs font-bold">
-                  {user.firstName[0]}
-                  {user.lastName ? user.lastName[0] : ""}
-                </div>
+                <PersonAvatar
+                  name={`${user.firstName} ${user.lastName ?? ""}`}
+                  className="size-8 text-xs"
+                />
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-900 truncate">
+                    <span className="truncate text-sm font-medium text-foreground">
                       {user.firstName} {user.lastName}
                     </span>
                     {user.type === "temp-friend" && (
-                      <Badge variant="temp" className="text-[10px] py-0 px-1">
-                        Temp Friend
-                      </Badge>
+                      <Badge variant="temp">Temp Friend</Badge>
                     )}
                     {user.type === "search-result" && (
-                      <Badge variant="temp" className="text-[10px] py-0 px-1">
-                        Global
-                      </Badge>
+                      <Badge variant="secondary">Not a friend yet</Badge>
                     )}
                   </div>
-                  <span className="text-xs text-gray-500 truncate">
+                  <span className="truncate text-sm text-muted-foreground">
                     @{user.username}
                   </span>
                 </div>
@@ -175,22 +184,22 @@ const MemberPicker = ({
               {selectedIds.includes(user.id) ? (
                 <CheckCircle2
                   size={18}
-                  className="text-blue-600 flex-shrink-0"
+                  className="shrink-0 text-brand"
                 />
               ) : (
                 <UserPlus
                   size={18}
-                  className="text-gray-400 flex-shrink-0"
+                  className="shrink-0 text-muted-foreground"
                 />
               )}
             </div>
           ))
         ) : (
           <div className="text-center py-8">
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted-foreground">
               {searchQuery
                 ? `No users found for "${searchQuery}"`
-                : "Search to find people to add."}
+                : "Type at least three letters to find people."}
             </p>
           </div>
         )}

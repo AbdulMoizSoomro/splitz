@@ -1,10 +1,9 @@
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Loader2 } from "lucide-react";
+import { LoadError } from "@/components/load-error";
 import { useFriendDetailSession } from "./useFriendDetailSession";
 import { FriendHeader } from "./components/FriendHeader";
 import { FriendBalanceBanner } from "./components/FriendBalanceBanner";
-import { FriendContactCard } from "./components/FriendContactCard";
-import { FriendMutualGroupsTab } from "./components/FriendMutualGroupsTab";
 import { FriendActivityTab } from "./components/FriendActivityTab";
 import { FriendModals } from "./components/FriendModals";
 
@@ -13,6 +12,8 @@ const FriendDetailPage = () => {
   const {
     friend,
     isLoading,
+    isError,
+    retry,
     hasLoadedStatus,
     isConfirmedFriend,
     isPendingOutgoing,
@@ -42,8 +43,16 @@ const FriendDetailPage = () => {
     return (
       <DashboardLayout>
         <div className="flex justify-center py-12">
-          <Loader2 className="animate-spin text-blue-600" size={40} />
+          <Loader2 className="animate-spin text-brand" size={32} />
         </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <DashboardLayout breadcrumbs={[{ label: "Friends", href: "/friends" }, { label: "Friend" }]}>
+        <LoadError what="this person's balance" onRetry={retry} />
       </DashboardLayout>
     );
   }
@@ -62,7 +71,7 @@ const FriendDetailPage = () => {
     <DashboardLayout
       breadcrumbs={[
         { label: "Friends", href: "/friends" },
-        { label: `${friend.firstName} ${friend.lastName}` },
+        { label: `${friend.firstName} ${friend.lastName ?? ""}`.trim() },
       ]}
     >
       <div className="space-y-6">
@@ -85,13 +94,9 @@ const FriendDetailPage = () => {
               groupBalancesMap={groupBalancesMap}
               onOpenSettlementModal={() => setIsSettlementModalOpen(true)}
             />
-
-            <FriendContactCard friend={friend} />
           </div>
 
           <div className="lg:col-span-2 space-y-6">
-            <FriendMutualGroupsTab sharedGroups={sharedGroups} />
-
             <FriendActivityTab
               unifiedActivity={unifiedActivity}
               currentUserId={Number(currentUser?.id)}
