@@ -264,7 +264,9 @@ Each job caches its own Maven packages, because a saved cache never changes and 
 ones. The e2e job also passes its cache to the image builds: `docker-compose.ci.yml` replaces the empty
 `m2` stage in both service Dockerfiles. Local builds never load that file.
 
-Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything else runs the full chain.
+Every pull request runs the full chain, docs-only ones included. `main` accepts changes only through a
+pull request whose four checks passed with the latest `main` merged in, and nobody can bypass that. A
+push to `main` skips the chain for docs-only changes (`**/*.md`, `docs/**`).
 
 ---
 
