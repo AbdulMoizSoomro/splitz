@@ -1,6 +1,6 @@
 import { test as base, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { waitForGroupDetails } from "./helpers/navigation";
-import { AJAX_HEADERS, authenticate } from "./helpers/session";
+import { AJAX_HEADERS, authenticate, waitForLoginPage } from "./helpers/session";
 
 const PASSWORD = "Password123!";
 
@@ -49,6 +49,7 @@ async function register(request: APIRequestContext, firstName: string): Promise<
 async function openMembers(browser: Browser, person: Person, groupId: number): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto("/login");
+  await waitForLoginPage(page);
   await page.locator("#username").fill(person.username);
   await page.locator("#password").fill(PASSWORD);
   await page.getByRole("button", { name: /login/i }).click();

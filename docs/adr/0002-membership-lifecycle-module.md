@@ -37,5 +37,6 @@ The module will provide a high-leverage interface for all membership changes:
 - **Changes that depend on the Owner lock the group row first**: transfer, removal, role change, update and deletion. Two at once could each pass their check and leave a group without an Owner. Load the group with `findByIdWithLock` before anything else reads it in the transaction.
 - **Deletion needs a settled group**, judged on the balances and debts the group itself shows plus its unconfirmed payments. It is a soft delete, and the ledger keeps counting the rows.
 - **A deleted group is not found** in every `GroupGovernance` rule, so nothing can be recorded in it afterwards.
+- **A retried payment still gets its original answer after the group is gone.** `/payments` and `/settlements` look up the request key (ADR 0004) before the group. `/groups/{groupId}/payments` is for current members only, so there a retry is refused with 403 once the group is deleted or the payer has left; the saved payment stays and no second one is created.
 
-Known limit: an expense saved in the same instant as a deletion is not locked out, because the expense and payment paths do not take the group lock.
+Known limit: an expense or payment saved in the same instant as a deletion is not locked out, because the expense and payment paths do not take the group lock.

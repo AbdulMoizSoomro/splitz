@@ -27,6 +27,7 @@ import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.security.JwtUtil;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -51,6 +53,7 @@ class GroupDeletionIntegrationTest {
   private static final long BEN = 300L;
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private JdbcTemplate jdbc;
   @Autowired private ObjectMapper objectMapper;
   @Autowired private JwtUtil jwtUtil;
   @Autowired private GroupRepository groupRepository;
@@ -134,6 +137,56 @@ class GroupDeletionIntegrationTest {
   }
 
   @Test
+  void aRetriedPaymentIsReplayedAfterItsGroupWasHandedOverAndDeleted() throws Exception {
+    addExpense(ANNA, "80.00", OWNER, ANNA);
+    String key = UUID.randomUUID().toString();
+    MockHttpServletRequestBuilder payment =
+        payment(OWNER, ANNA, "40.00").header("Idempotency-Key", key);
+    String saved = createdBody(payment);
+
+    // The key belongs to the person who paid, so it survives losing the group and leaving it.
+    long paymentId = objectMapper.readTree(saved).get("id").asLong();
+    mockMvc
+        .perform(as(ANNA, put("/payments/" + paymentId + "/confirm")))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(as(OWNER, put("/groups/" + groupId + "/owner"), "{\"userId\":" + ANNA + "}"))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(as(OWNER, delete("/groups/" + groupId + "/members/" + OWNER)))
+        .andExpect(status().isNoContent());
+    assertThat(createdBody(payment)).isEqualTo(saved);
+    // This route is for current members only, whatever the key.
+    MockHttpServletRequestBuilder groupRoute =
+        as(OWNER, post("/groups/" + groupId + "/payments"), paymentBody(OWNER, ANNA, "40.00"))
+            .header("Idempotency-Key", key);
+    mockMvc.perform(groupRoute).andExpect(status().isForbidden());
+
+    mockMvc.perform(as(ANNA, delete("/groups/" + groupId))).andExpect(status().isNoContent());
+    assertThat(createdBody(payment)).isEqualTo(saved);
+    mockMvc.perform(groupRoute).andExpect(status().isForbidden());
+    assertThat(paymentRepository.countByGroupId(groupId)).isEqualTo(1);
+  }
+
+  @Test
+  void aPaymentRefusedByADeletedGroupLeavesNoRecordOfItsKey() throws Exception {
+    deleteGroup().andExpect(status().isNoContent());
+    String key = UUID.randomUUID().toString();
+
+    mockMvc
+        .perform(payment(ANNA, OWNER, "40.00").header("Idempotency-Key", key))
+        .andExpect(status().isNotFound());
+
+    assertThat(paymentRepository.countByGroupId(groupId)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM payment_recordings WHERE request_key = ?",
+                Integer.class,
+                key))
+        .isZero();
+  }
+
+  @Test
   void deletingAGroupKeepsItsExpensesInPersonalHistory() throws Exception {
     addExpense(OWNER, "80.00", OWNER);
     deleteGroup().andExpect(status().isNoContent());
@@ -198,28 +251,31 @@ class GroupDeletionIntegrationTest {
   }
 
   private long pay(long payer, long payee, String amount) throws Exception {
-    String response =
-        mockMvc
-            .perform(payment(payer, payee, amount))
-            .andExpect(status().isCreated())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-    return objectMapper.readTree(response).get("id").asLong();
+    return objectMapper.readTree(createdBody(payment(payer, payee, amount))).get("id").asLong();
+  }
+
+  private String createdBody(MockHttpServletRequestBuilder request) throws Exception {
+    return mockMvc
+        .perform(request)
+        .andExpect(status().isCreated())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
   }
 
   private MockHttpServletRequestBuilder payment(long payer, long payee, String amount)
       throws Exception {
-    return as(
-        payer,
-        post("/payments"),
-        objectMapper.writeValueAsString(
-            CreateSettlementRequest.builder()
-                .groupId(groupId)
-                .payerId(payer)
-                .payeeId(payee)
-                .amount(new BigDecimal(amount))
-                .build()));
+    return as(payer, post("/payments"), paymentBody(payer, payee, amount));
+  }
+
+  private String paymentBody(long payer, long payee, String amount) throws Exception {
+    return objectMapper.writeValueAsString(
+        CreateSettlementRequest.builder()
+            .groupId(groupId)
+            .payerId(payer)
+            .payeeId(payee)
+            .amount(new BigDecimal(amount))
+            .build());
   }
 
   private MockHttpServletRequestBuilder as(
