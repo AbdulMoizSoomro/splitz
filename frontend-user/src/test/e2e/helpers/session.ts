@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 /**
  * The header the app sends on every request. A write that sends the session cookie and no bearer
@@ -30,4 +30,16 @@ export async function authenticate(
     );
   expect(sessionCookie, `session cookie for ${username}`).toBeDefined();
   return sessionCookie!.value.split(";")[0].slice("splitz_token=".length);
+}
+
+/**
+ * Waits until the login page is on screen, for a test that is about to fill it in.
+ *
+ * The address changes to /login just before the page does. The register page has a username and a
+ * password field with the same ids, so typing as soon as the address matches can fill in the page
+ * that is about to go away. Only the login page has a Login button.
+ */
+export async function waitForLoginPage(page: Page) {
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("button", { name: /^login$/i })).toBeVisible();
 }

@@ -28,11 +28,7 @@ class DebtSimplificationPlanServiceTest {
   @DisplayName("computePlan delegates directly to the deep FinancialLedgerEngine")
   void delegatesToFinancialLedgerEngine() {
     DebtSimplificationPlanDTO expected =
-        DebtSimplificationPlanDTO.builder()
-            .groupId(GROUP_ID)
-            .simplificationEnabled(true)
-            .scope("INTRA_GROUP")
-            .build();
+        DebtSimplificationPlanDTO.builder().groupId(GROUP_ID).simplificationEnabled(true).build();
     when(financialLedgerEngine.computeSimplificationPlan(GROUP_ID)).thenReturn(expected);
 
     DebtSimplificationPlanDTO result = planService.computePlan(GROUP_ID);

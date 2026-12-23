@@ -22,7 +22,6 @@ import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupRole;
-import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.model.SplitType;
 import com.splitz.expense.repository.ExpenseRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
@@ -330,8 +329,7 @@ public class BalanceIntegrationTest {
   }
 
   private void setSimplificationEnabled(boolean enabled) throws Exception {
-    UpdateSimplificationSettingsRequest request =
-        new UpdateSimplificationSettingsRequest(enabled, SimplificationScope.INTRA_GROUP.name());
+    UpdateSimplificationSettingsRequest request = new UpdateSimplificationSettingsRequest(enabled);
     mockMvc
         .perform(
             put("/groups/" + group.getId() + "/simplification-settings")

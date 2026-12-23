@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForLoginPage } from "./helpers/session";
 
 test.describe("Stale Token Handling", () => {
   test("should redirect to login when the session cookie holds an invalid token", async ({
@@ -18,7 +19,7 @@ test.describe("Stale Token Handling", () => {
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /register/i }).click();
 
-    await page.waitForURL(/\/login/);
+    await waitForLoginPage(page);
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /login/i }).click();

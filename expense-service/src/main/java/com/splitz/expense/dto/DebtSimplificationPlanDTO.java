@@ -19,7 +19,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class DebtSimplificationPlanDTO {
   private Long groupId;
-  private String scope;
   private String status;
   private boolean simplificationEnabled;
   private int originalTransactionCount;

@@ -35,7 +35,6 @@ describe("SimplificationSettingsCard", () => {
     const mockSettings: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [],
     };
 
@@ -45,15 +44,12 @@ describe("SimplificationSettingsCard", () => {
 
     expect(await screen.findByText("Debt simplification")).toBeInTheDocument();
     expect(screen.getByText("Simplify debts in this group")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "This group only" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "All groups" })).toBeInTheDocument();
   });
 
   it("hides admin governance controls for regular member user", async () => {
     const mockSettings: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [],
     };
 
@@ -70,7 +66,6 @@ describe("SimplificationSettingsCard", () => {
     const mockSettings: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [],
     };
 
@@ -88,7 +83,6 @@ describe("SimplificationSettingsCard", () => {
     await waitFor(() => {
       expect(simplificationService.updateSimplificationSettings).toHaveBeenCalledWith(1, {
         simplificationEnabled: false,
-        simplificationScope: "INTRA_GROUP",
       });
     });
   });
@@ -97,7 +91,6 @@ describe("SimplificationSettingsCard", () => {
     const mockSettings: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [],
     };
 

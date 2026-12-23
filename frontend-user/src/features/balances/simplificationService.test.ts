@@ -32,7 +32,6 @@ describe("simplificationService", () => {
   it("fetches debt simplification plan for a group", async () => {
     const mockPlan: DebtSimplificationPlan = {
       groupId: 1,
-      scope: "INTRA_GROUP",
       status: "COMPLETED",
       simplificationEnabled: true,
       originalTransactionCount: 4,
@@ -62,7 +61,6 @@ describe("simplificationService", () => {
     const mockSettings: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [2],
     };
     vi.mocked(expenseApi.get).mockResolvedValueOnce({ data: mockSettings });
@@ -76,12 +74,10 @@ describe("simplificationService", () => {
   it("updates group simplification settings", async () => {
     const updateReq: UpdateSimplificationSettingsRequest = {
       simplificationEnabled: false,
-      simplificationScope: "CROSS_GROUP",
     };
     const mockResponse: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: false,
-      simplificationScope: "CROSS_GROUP",
       optOutUserIds: [],
     };
     vi.mocked(expenseApi.put).mockResolvedValueOnce({ data: mockResponse });
@@ -100,7 +96,6 @@ describe("simplificationService", () => {
     const mockResponse: GroupSimplificationSettings = {
       groupId: 1,
       simplificationEnabled: true,
-      simplificationScope: "INTRA_GROUP",
       optOutUserIds: [1],
     };
     vi.mocked(expenseApi.post).mockResolvedValueOnce({ data: mockResponse });

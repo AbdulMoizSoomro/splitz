@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,14 +42,9 @@ public class DebtProjectionEngine {
     List<DebtDTO> preservedDebts = new ArrayList<>();
     List<Long> sortedMembers = memberIds.stream().distinct().sorted().toList();
 
-    Set<Long> allContributingGroups = new HashSet<>();
-    for (Long memberId : sortedMembers) {
-      if (effectiveOptOuts.contains(memberId)) {
-        allContributingGroups.addAll(balances.getGroupIdsByUser().getOrDefault(memberId, Set.of()));
-      }
-    }
+    boolean anyMemberOptedOut = sortedMembers.stream().anyMatch(effectiveOptOuts::contains);
     Map<PairwiseTransferKey, BigDecimal> transfers =
-        loadPairwiseTransfersMap(allContributingGroups);
+        loadPairwiseTransfersMap(anyMemberOptedOut ? Set.of(groupId) : Set.of());
 
     for (int i = 0; i < sortedMembers.size(); i++) {
       Long userA = sortedMembers.get(i);
@@ -59,25 +53,11 @@ public class DebtProjectionEngine {
         if (!effectiveOptOuts.contains(userA) && !effectiveOptOuts.contains(userB)) {
           continue;
         }
-        Set<Long> groupsA = balances.getGroupIdsByUser().getOrDefault(userA, Set.of());
-        Set<Long> groupsB = balances.getGroupIdsByUser().getOrDefault(userB, Set.of());
-        Set<Long> pairGroups = new HashSet<>(groupsA);
-        pairGroups.addAll(groupsB);
-        BigDecimal pairwiseBalance = BigDecimal.ZERO;
-        for (Long balanceGroupId : pairGroups) {
-          BigDecimal groupBalance = getPairwiseBalance(transfers, userA, userB, balanceGroupId);
-          pairwiseBalance = pairwiseBalance.add(groupBalance);
-          // Excluding only a member's net balance still permits debt to flow through them.
-          // Remove protected contributions only where the source included that member's group.
-          if (groupsA.contains(balanceGroupId)) {
-            eligibleBalances.computeIfPresent(
-                userA, (id, balance) -> balance.subtract(groupBalance));
-          }
-          if (groupsB.contains(balanceGroupId)) {
-            eligibleBalances.computeIfPresent(userB, (id, balance) -> balance.add(groupBalance));
-          }
-        }
-        pairwiseBalance = pairwiseBalance.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal exactBalance = getPairwiseBalance(transfers, userA, userB, groupId);
+        // Excluding only a member's net balance still permits debt to flow through them.
+        eligibleBalances.computeIfPresent(userA, (id, balance) -> balance.subtract(exactBalance));
+        eligibleBalances.computeIfPresent(userB, (id, balance) -> balance.add(exactBalance));
+        BigDecimal pairwiseBalance = exactBalance.setScale(2, RoundingMode.HALF_UP);
         if (pairwiseBalance.signum() == 0) {
           continue;
         }

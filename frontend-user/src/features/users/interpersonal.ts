@@ -1,3 +1,4 @@
+import { usePaymentRecorder } from "../balances/usePaymentRecorder";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../../lib/axios";
 import { useAuthStore } from "../../store/authStore";
@@ -71,6 +72,9 @@ export interface AutoAllocateOptions {
   groupBalances: GroupBalanceItem[];
 }
 
+/** Drops floating-point noise: the server refuses amounts that are not whole cents. */
+const toCents = (amount: number) => Math.round(amount * 100) / 100;
+
 /**
  * Automatically allocates a settlement amount across shared group debts.
  */
@@ -91,7 +95,7 @@ export function autoAllocateSettlement({
     if (isOwed && relevantBalance > 0 && remaining > 0) {
       const allocateAmount = Math.min(relevantBalance, remaining);
       allocations[group.groupId] = allocateAmount;
-      remaining -= allocateAmount;
+      remaining = toCents(remaining - allocateAmount);
     }
   }
 
@@ -135,7 +139,7 @@ export function validateSettlementAllocation({
   );
 
   const difference = totalAllocated - amount;
-  const isValid = Math.abs(difference) < 0.01;
+  const isValid = toCents(difference) === 0;
 
   return { isValid, totalAllocated, difference };
 }
@@ -317,13 +321,14 @@ export function useInterpersonalFriend(friendId: number) {
     },
   });
 
+  const paymentRecorder = usePaymentRecorder();
   const createSettlementMutation = useMutation({
     mutationFn: (data: {
       payerId: number;
       payeeId: number;
       amount: number;
       allocations?: { groupId: number; amount: number }[];
-    }) => settlementService.createSettlement(data),
+    }) => paymentRecorder.createSettlement(data),
     onSuccess: () => {
       invalidations.moneyChanged(invalidate);
     },
