@@ -27,3 +27,15 @@ The module will provide a high-leverage interface for all membership changes:
 - **Locality**: All membership rules are now in one place, making them easier to audit and test.
 - **Leverage**: `GroupService` is simplified to managing group metadata and delegates initial membership creation and validation to `MembershipService`.
 - **Dependency**: The Membership Module depends on the `BalanceService` (or a future Debt Module) to verify the Settlement Invariant.
+
+## Addendum (2026-12-23): ownership transfer and group deletion
+
+`transferOwnership(...)` was listed above but not built until now, so an Owner with other members in the group could never leave.
+
+- **Ownership stays in `Group.createdBy`.** Nothing reads it as a record of who created the group. A separate owner column would only add a second value to keep in step.
+- **The new Owner becomes an `ADMIN`; the former Owner stays one.** Most governance rules go by role, so an Owner without it could not run the group. The new Owner can demote the former one.
+- **Changes that depend on the Owner lock the group row first**: transfer, removal, role change, update and deletion. Two at once could each pass their check and leave a group without an Owner. Load the group with `findByIdWithLock` before anything else reads it in the transaction.
+- **Deletion needs a settled group**, judged on the balances and debts the group itself shows plus its unconfirmed payments. It is a soft delete, and the ledger keeps counting the rows.
+- **A deleted group is not found** in every `GroupGovernance` rule, so nothing can be recorded in it afterwards.
+
+Known limit: an expense saved in the same instant as a deletion is not locked out, because the expense and payment paths do not take the group lock.

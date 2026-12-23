@@ -71,7 +71,7 @@ rule, find whether a seam already owns it:
 
 | Seam | Owns |
 |------|------|
-| `governance.GroupGovernance` | Membership authority and the Settled Membership Invariant |
+| `governance.GroupGovernance` | Membership authority, ownership, group deletion and the Settled Membership Invariant |
 | `calculator.ExpenseSplitEngine` | Split maths for all five split types, remainder distribution |
 | `balance.FinancialLedgerEngine` | Ledger aggregation, pushed down to the database |
 | `netting.DebtNettingEngine` | Greedy net-balance matching for the Suggested Settlement Plan |
