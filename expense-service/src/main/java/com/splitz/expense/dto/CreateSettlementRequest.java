@@ -1,5 +1,6 @@
 package com.splitz.expense.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -26,14 +27,14 @@ public class CreateSettlementRequest {
   @DecimalMin(value = "0.01", message = "Amount must be greater than 0")
   private BigDecimal amount;
 
-  private java.util.List<Allocation> allocations;
+  @Valid private java.util.List<@NotNull Allocation> allocations;
 
   @Data
   @Builder
   @NoArgsConstructor
   @AllArgsConstructor
   public static class Allocation {
-    @NotNull(message = "Allocation Group ID is required")
+    /** Null selects a DIRECT Payment. */
     private Long groupId;
 
     @NotNull(message = "Allocation amount is required")

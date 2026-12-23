@@ -40,6 +40,7 @@ Read the relevant ADR before touching these areas:
 | [0001](../docs/adr/0001-shared-security-authorizer.md) | Shared stateless authorization across services |
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
+| [0004](../docs/adr/0004-payment-request-idempotency.md) | Payment request keys, so a retry cannot record a payment twice |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
 | [0006](../docs/adr/0006-debt-simplification-stays-within-one-group.md) | Debt simplification stays within one group |
 
@@ -185,9 +186,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V21` and `V23` (categories, groups, expenses, splits, settlements,
-  activity log, payments unification, replicated tables, simplification, user simplification
-  preferences, retired cross-group scope)
+- `expense-service` — `V1`–`V23` (categories, groups, expenses, splits, settlements, activity log,
+  payments unification, replicated tables, simplification, user simplification preferences, payment
+  request keys, retired cross-group scope)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.
@@ -258,6 +259,10 @@ integration, `@WithMockUser` for security.
 
 Four jobs in dependency order: `lint` (`mvn validate`, Checkstyle + Spotless) → `build`
 (`mvn package -DskipTests`) → `test` (`mvn verify`) → `e2e` (Playwright against the Docker stack).
+
+Each job caches its own Maven packages, because a saved cache never changes and the jobs need different
+ones. The e2e job also passes its cache to the image builds: `docker-compose.ci.yml` replaces the empty
+`m2` stage in both service Dockerfiles. Local builds never load that file.
 
 Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything else runs the full chain.
 

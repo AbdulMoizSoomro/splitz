@@ -11,10 +11,8 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { friendService } from "./friendService";
-import {
-  settlementService,
-  type CreateSettlementRequest,
-} from "../balances/settlementService";
+import type { CreateSettlementRequest } from "../balances/settlementService";
+import { usePaymentRecorder } from "../balances/usePaymentRecorder";
 import { MONEY_TOLERANCE } from "../balances/ledger";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -89,8 +87,14 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
     setIsAllocating(!isAllocating);
   };
 
+  const paymentRecorder = usePaymentRecorder();
   const createMutation = useMutation({
-    mutationFn: (data: CreateSettlementRequest) => settlementService.createSettlement(data),
+    // Identify the attempt by what was entered: an automatic allocation can change in between.
+    mutationFn: (data: CreateSettlementRequest) =>
+      paymentRecorder.createSettlement(
+        data,
+        JSON.stringify({ currentUserId, friendId: friend.id, amount, type, isAllocating, allocations }),
+      ),
     onSuccess: () => {
       invalidations.moneyChanged(invalidate);
       toast.success("Settlement recorded successfully", {
