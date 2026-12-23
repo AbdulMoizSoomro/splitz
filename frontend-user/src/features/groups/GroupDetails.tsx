@@ -46,6 +46,7 @@ const GroupDetails = () => {
     setIsAddMemberModalOpen,
     setIsLeaveModalOpen,
     setPendingAction,
+    membersRemoved,
   } = session;
 
   if (isLoading) {
@@ -157,6 +158,7 @@ const GroupDetails = () => {
                 onRoleUpdate={handleRoleUpdate}
                 onOpenLeaveModal={() => setIsLeaveModalOpen(true)}
                 onRequestAction={setPendingAction}
+                membersRemoved={membersRemoved}
                 updateRoleMutationPending={updateRoleMutation.isPending}
                 updateGroupMutation={updateGroupMutation}
               />

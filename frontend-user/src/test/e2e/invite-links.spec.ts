@@ -66,6 +66,16 @@ test.describe("Invite links", () => {
     // The message with the link stays in the chat, so it has to keep leading him to the group.
     await ben.goto(link);
     await waitForGroupDetails(ben);
+
+    // Once he is removed, the same message must not let him back in.
+    await maya.getByLabel("Manage Ben Tester").click();
+    await maya.getByRole("menuitem", { name: "Remove from group" }).click();
+    await maya.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(maya.getByText("1 member", { exact: true })).toBeVisible();
+    await ben.goto(link);
+    await expect(
+      ben.getByRole("heading", { name: "This invite link no longer works" }),
+    ).toBeVisible();
   });
 
   test("stop working once they are turned off", async ({ browser }) => {

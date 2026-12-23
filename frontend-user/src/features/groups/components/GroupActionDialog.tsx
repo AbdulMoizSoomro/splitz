@@ -66,7 +66,7 @@ export function GroupActionDialog({ session, group, action }: GroupActionDialogP
       const role = group.members.find((m) => m.userId === action.userId)?.role ?? "MEMBER";
       return {
         title: `Remove ${name}?`,
-        text: `${name} will no longer see this group or be part of new expenses. Past expenses stay as they are.`,
+        text: `${name} will no longer see this group or be part of new expenses. Past expenses stay as they are. Invite links sent so far stop working.`,
         label: "Remove",
         verdict: onceSettled((ledger, payments) =>
           governance.canRemoveMember(

@@ -713,6 +713,32 @@ describe("GroupDetails", () => {
       await waitFor(() => expect(groupService.removeMember).toHaveBeenCalledWith(1, 3));
     });
 
+    it("stops showing an invite link that a removal has turned off", async () => {
+      vi.mocked(groupService.removeMember).mockResolvedValue();
+      const live = { createdBy: 1, expiresAt: "2099-01-05T12:00:00Z" };
+      vi.mocked(inviteService.getLiveInvites).mockResolvedValue([live]);
+      vi.mocked(inviteService.createInvite).mockResolvedValue({
+        token: "secret",
+        expiresAt: live.expiresAt,
+      });
+      await openMembers(sharedGroup);
+      fireEvent.click(await screen.findByRole("button", { name: "Copy invite link" }));
+      await screen.findByLabelText("Invite link");
+      expect(await screen.findByText(/1 link works right now/)).toBeInTheDocument();
+
+      await openMenuOf("Member User");
+      fireEvent.click(screen.getByText("Remove from group"));
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(/invite links sent so far stop working/i)).toBeInTheDocument();
+      const remove = within(dialog).getByRole("button", { name: "Remove" });
+      await waitFor(() => expect(remove).toBeEnabled());
+      vi.mocked(inviteService.getLiveInvites).mockResolvedValue([]);
+      fireEvent.click(remove);
+
+      await waitFor(() => expect(screen.queryByLabelText("Invite link")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/right now/)).not.toBeInTheDocument());
+    });
+
     it.each([
       ["someone owes money", () => vi.mocked(groupService.getBalances).mockResolvedValue(balances(5))],
       ["the balances did not load", () => vi.mocked(groupService.getBalances).mockRejectedValue(new Error())],

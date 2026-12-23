@@ -33,6 +33,8 @@ interface GroupMembersTabProps {
   onRoleUpdate: (userId: number, role: "ADMIN" | "MEMBER") => void;
   onOpenLeaveModal: () => void;
   onRequestAction: (action: PendingGroupAction) => void;
+  /** How many people this user has removed since opening the page. */
+  membersRemoved: number;
   updateRoleMutationPending: boolean;
   updateGroupMutation: UseMutationResult<
     Group,
@@ -53,6 +55,7 @@ export function GroupMembersTab({
   onRoleUpdate,
   onOpenLeaveModal,
   onRequestAction,
+  membersRemoved,
   updateRoleMutationPending,
   updateGroupMutation,
 }: GroupMembersTabProps) {
@@ -229,7 +232,8 @@ export function GroupMembersTab({
         </CardContent>
       </Card>
 
-      {governance.canManageMembers && <InviteLinkCard groupId={group.id} />}
+      {/* Removing someone turns the group's links off, so a link still on screen has to go too. */}
+      {governance.canManageMembers && <InviteLinkCard key={membersRemoved} groupId={group.id} />}
 
       {currentUserRole === "OWNER" && (
         <Card>
