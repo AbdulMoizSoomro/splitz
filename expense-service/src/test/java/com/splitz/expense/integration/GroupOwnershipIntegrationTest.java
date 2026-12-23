@@ -1,7 +1,6 @@
 package com.splitz.expense.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -18,11 +17,6 @@ import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.service.MembershipService;
 import com.splitz.security.JwtUtil;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +29,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Handing a group to another member, and the Ownership Invariant that has to survive it. */
 @SpringBootTest
@@ -179,26 +172,14 @@ class GroupOwnershipIntegrationTest {
    */
   private int statusWhenSentDuringTransfer(long groupId, MockHttpServletRequestBuilder request)
       throws Exception {
-    ExecutorService otherUser = Executors.newSingleThreadExecutor();
-    try {
-      Future<Integer> response =
-          new TransactionTemplate(transactionManager)
-              .execute(
-                  transaction -> {
-                    membershipService.transferOwnership(
-                        groupId, new TransferOwnershipRequest(SUCCESSOR), OWNER);
-                    groupRepository.flush();
-                    Future<Integer> waiting =
-                        otherUser.submit(
-                            () -> mockMvc.perform(request).andReturn().getResponse().getStatus());
-                    assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS))
-                        .isInstanceOf(TimeoutException.class);
-                    return waiting;
-                  });
-      return response.get(10, TimeUnit.SECONDS);
-    } finally {
-      otherUser.shutdownNow();
-    }
+    return new OverlappingRequests(mockMvc, transactionManager)
+        .statusWhenSentDuring(
+            () -> {
+              membershipService.transferOwnership(
+                  groupId, new TransferOwnershipRequest(SUCCESSOR), OWNER);
+              groupRepository.flush();
+            },
+            request);
   }
 
   private void assertOwnedBySuccessor(long groupId) {

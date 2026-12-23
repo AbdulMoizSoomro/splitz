@@ -16,6 +16,7 @@ import com.splitz.expense.lifecycle.PaymentLifecycle.InitialState;
 import com.splitz.expense.model.Payment;
 import com.splitz.expense.model.PaymentType;
 import com.splitz.expense.model.SettlementStatus;
+import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.PaymentRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ import org.mockito.MockitoAnnotations;
 class PaymentServiceTest {
 
   @Mock private PaymentRepository paymentRepository;
+  @Mock private GroupRepository groupRepository;
   @Mock private SharedSecurityAuthorizer splitzAuthorizer;
   @Mock private PaymentLifecycle paymentLifecycle;
   @Mock private GroupGovernance groupGovernance;
@@ -39,7 +41,12 @@ class PaymentServiceTest {
   void setUp() {
     MockitoAnnotations.openMocks(this);
     paymentService =
-        new PaymentService(paymentRepository, splitzAuthorizer, paymentLifecycle, groupGovernance);
+        new PaymentService(
+            paymentRepository,
+            groupRepository,
+            splitzAuthorizer,
+            paymentLifecycle,
+            groupGovernance);
   }
 
   @Test
