@@ -24,6 +24,7 @@ import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.expense.repository.GroupSimplificationSettingsRepository;
 import com.splitz.expense.repository.PaymentRepository;
+import com.splitz.expense.service.UserSimplificationPreferenceService;
 import com.splitz.security.JwtUtil;
 import java.math.BigDecimal;
 import java.util.List;
@@ -54,6 +55,7 @@ class GroupDeletionIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private UserSimplificationPreferenceService preferenceService;
   @Autowired private ObjectMapper objectMapper;
   @Autowired private JwtUtil jwtUtil;
   @Autowired private GroupRepository groupRepository;
@@ -115,6 +117,25 @@ class GroupDeletionIntegrationTest {
 
     simplifyDebts(true);
     deleteGroup().andExpect(status().isNoContent());
+  }
+
+  @Test
+  void optingOutOfSimplifiedDebtsBringsNothingBackFromADeletedGroup() throws Exception {
+    addExpense(OWNER, "10.00", ANNA);
+    addExpense(ANNA, "10.00", BEN);
+    addExpense(BEN, "10.00", OWNER);
+    simplifyDebts(true);
+    deleteGroup().andExpect(status().isNoContent());
+
+    try {
+      preferenceService.setAccountOptOut(OWNER, true);
+      mockMvc
+          .perform(as(OWNER, get("/users/" + OWNER + "/counterparties")))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$").isEmpty());
+    } finally {
+      preferenceService.setAccountOptOut(OWNER, false);
+    }
   }
 
   @Test

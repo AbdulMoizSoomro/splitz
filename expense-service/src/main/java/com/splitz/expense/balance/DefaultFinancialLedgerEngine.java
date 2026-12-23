@@ -77,10 +77,13 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
   @Override
   public List<CounterpartyResponseDTO> getCounterparties(Long userId) {
+    // Without deleted groups, like the balance with one friend. Debts that cancelled out when a
+    // group was deleted would otherwise come back if someone in it opts out of simplification.
     Map<Long, String> groupNamesById =
         groupMemberRepository.findByUserId(userId).stream()
             .map(GroupMember::getGroup)
             .filter(Objects::nonNull)
+            .filter(Group::isActive)
             .collect(Collectors.toMap(Group::getId, Group::getName, (g1, g2) -> g1));
 
     Map<Long, BigDecimal> counterpartyBalances = new HashMap<>();
