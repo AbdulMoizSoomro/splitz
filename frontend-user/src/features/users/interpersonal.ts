@@ -72,6 +72,9 @@ export interface AutoAllocateOptions {
   groupBalances: GroupBalanceItem[];
 }
 
+/** Drops floating-point noise: the server refuses amounts that are not whole cents. */
+const toCents = (amount: number) => Math.round(amount * 100) / 100;
+
 /**
  * Automatically allocates a settlement amount across shared group debts.
  */
@@ -92,7 +95,7 @@ export function autoAllocateSettlement({
     if (isOwed && relevantBalance > 0 && remaining > 0) {
       const allocateAmount = Math.min(relevantBalance, remaining);
       allocations[group.groupId] = allocateAmount;
-      remaining -= allocateAmount;
+      remaining = toCents(remaining - allocateAmount);
     }
   }
 
@@ -136,7 +139,7 @@ export function validateSettlementAllocation({
   );
 
   const difference = totalAllocated - amount;
-  const isValid = Math.abs(difference) < 0.01;
+  const isValid = toCents(difference) === 0;
 
   return { isValid, totalAllocated, difference };
 }
