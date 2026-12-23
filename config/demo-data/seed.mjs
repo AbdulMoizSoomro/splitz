@@ -205,7 +205,7 @@ async function seed() {
   ], users, categories);
   await request(expenseUrl, `/groups/${trip.id}/simplification-settings`, {
     method: "PUT", token: owner.token,
-    data: { simplificationEnabled: false, simplificationScope: "INTRA_GROUP" },
+    data: { simplificationEnabled: false },
   });
 
   const picnic = await additionalGroup("Settled Picnic", "Demo picnic with all group debts paid.");

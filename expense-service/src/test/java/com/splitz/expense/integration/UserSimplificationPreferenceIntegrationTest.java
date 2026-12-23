@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -156,7 +155,7 @@ public class UserSimplificationPreferenceIntegrationTest {
         .andExpect(status().isOk());
   }
 
-  private void setSimplification(Group group, boolean enabled, String scope) throws Exception {
+  private void disableSimplification(Group group) throws Exception {
     mockMvc
         .perform(
             put("/groups/" + group.getId() + "/simplification-settings")
@@ -164,7 +163,7 @@ public class UserSimplificationPreferenceIntegrationTest {
                 .contentType(APPLICATION_JSON)
                 .content(
                     objectMapper.writeValueAsString(
-                        new UpdateSimplificationSettingsRequest(enabled, scope))))
+                        new UpdateSimplificationSettingsRequest(false))))
         .andExpect(status().isOk());
   }
 
@@ -309,7 +308,7 @@ public class UserSimplificationPreferenceIntegrationTest {
   void disabledNetting_preservesDebtsAndReportsAccountOptOut() throws Exception {
     Group group = createGroupWithDebt();
     setAccountOptOut(BOB, true);
-    setSimplification(group, false, "INTRA_GROUP");
+    disableSimplification(group);
 
     mockMvc
         .perform(
@@ -326,7 +325,7 @@ public class UserSimplificationPreferenceIntegrationTest {
   }
 
   @Test
-  void crossGroupPlan_preservesAccountOptOutAcrossContributingGroups() throws Exception {
+  void accountOptOut_appliesInEveryGroup() throws Exception {
     Group first = createGroupWithMembers(ALICE, BOB);
     Group second = createGroupWithMembers(ALICE, BOB);
     for (Group group : List.of(first, second)) {
@@ -337,55 +336,21 @@ public class UserSimplificationPreferenceIntegrationTest {
     createDebt(first, ALICE, BOB, "100.00");
     createDebt(second, BOB, CHARLIE, "50.00");
     setAccountOptOut(BOB, true);
-    setSimplification(first, true, "CROSS_GROUP");
 
-    mockMvc
-        .perform(
-            get("/groups/" + first.getId() + "/simplification-plan")
-                .header("Authorization", tokenFor(ALICE)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.scope").value("CROSS_GROUP"))
-        .andExpect(jsonPath("$.optedOutUserIds[0]").value(BOB))
-        .andExpect(jsonPath("$.transactions").isEmpty());
+    for (Group group : List.of(first, second)) {
+      mockMvc
+          .perform(
+              get("/groups/" + group.getId() + "/simplification-plan")
+                  .header("Authorization", tokenFor(ALICE)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.optedOutUserIds[0]").value(BOB))
+          .andExpect(jsonPath("$.transactions").isEmpty());
+    }
     mockMvc
         .perform(get("/users/200/counterparties").header("Authorization", tokenFor(BOB)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[?(@.userId==100)].balance").value(-100.0))
         .andExpect(jsonPath("$[?(@.userId==300)].balance").value(50.0));
-  }
-
-  @Test
-  void crossGroupPlan_doesNotSubtractDebtsOutsideMembersCurrentMemberships() throws Exception {
-    Group anchor = createGroupWithMembers(ALICE, BOB);
-    groupMemberRepository.save(
-        GroupMember.builder().group(anchor).userId(CHARLIE).role(GroupRole.MEMBER).build());
-    Group historical = createGroupWithMembers(BOB, ALICE);
-    groupMemberRepository.save(
-        GroupMember.builder().group(historical).userId(400L).role(GroupRole.MEMBER).build());
-    when(userClient.getUsersByIds(anyList())).thenReturn(List.of());
-    createDebt(anchor, CHARLIE, ALICE, "100.00");
-    createDebt(historical, BOB, ALICE, "100.00");
-    createDebt(historical, ALICE, 400L, "100.00");
-
-    // Alice's historical pairwise debts cancel, so the Settled Membership Invariant permits
-    // leaving.
-    mockMvc
-        .perform(
-            delete("/groups/" + historical.getId() + "/members/" + ALICE)
-                .header("Authorization", tokenFor(ALICE)))
-        .andExpect(status().isNoContent());
-    setAccountOptOut(BOB, true);
-    setSimplification(anchor, true, "CROSS_GROUP");
-
-    mockMvc
-        .perform(
-            get("/groups/" + anchor.getId() + "/simplification-plan")
-                .header("Authorization", tokenFor(ALICE)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.transactions.length()").value(1))
-        .andExpect(jsonPath("$.transactions[0].fromUserId").value(ALICE))
-        .andExpect(jsonPath("$.transactions[0].toUserId").value(CHARLIE))
-        .andExpect(jsonPath("$.transactions[0].amount").value(100.0));
   }
 
   @Test

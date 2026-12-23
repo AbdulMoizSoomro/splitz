@@ -10,11 +10,10 @@ on:
     paths-ignore: # docs-only changes; any other file runs the full chain
       - '**/*.md'
       - 'docs/**'
+  # No paths-ignore here: main requires these checks, and a skipped workflow never reports them, so a
+  # docs-only pull request could not be merged.
   pull_request:
     branches: [ main ]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
 
 # Cancel in-progress runs of the same workflow on the same ref
 concurrency:
@@ -34,7 +33,24 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
+
+      # Each job has its own cache. A saved cache never changes, so with one shared key the first job to
+      # finish decided its contents, and the others fetched the rest from Maven Central on every run.
+      # Maven's version is part of the key because it picks the plugin versions the POMs leave open.
+      # With no cache under its key yet, a job starts from the newest one any job saved.
+      - &maven-version
+        name: Read the Maven version
+        run: echo "MAVEN_VERSION=$(mvn --version | grep -oEm1 '[0-9]+(\.[0-9]+)+')" >> "$GITHUB_ENV"
+
+      - &maven-cache
+        name: Cache Maven packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-${{ github.job }}-${{ env.MAVEN_VERSION }}
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
 
       - name: Run Checkstyle and Spotless
         run: mvn -B validate
@@ -53,7 +69,9 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
+
+      - *maven-version
+      - *maven-cache
 
       - name: Compile and package
         run: mvn -B clean package -DskipTests
@@ -81,7 +99,9 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
+
+      - *maven-version
+      - *maven-cache
 
       - name: Run tests with coverage
         run: mvn -B verify -Dsurefire.useFile=false
@@ -131,12 +151,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      # No JDK here: Maven runs only inside the containers, so the Dockerfiles decide its version.
+      - name: Restore Maven packages
+        id: maven-cache
+        uses: actions/cache/restore@v6
         with:
-          java-version: '21'
-          distribution: 'temurin'
-          cache: maven
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-${{ github.job }}-${{ hashFiles('*-service/Dockerfile') }}
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -160,8 +184,12 @@ jobs:
       - name: Start databases and broker
         run: docker compose up -d db rabbitmq
 
+      # docker-compose.ci.yml builds the images from the restored packages. Compose fails if that
+      # directory is missing, which it is when nothing was restored.
       - name: Start application services
-        run: docker compose up -d user-service expense-service frontend-user
+        run: |
+          mkdir -p ~/.m2/repository
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d user-service expense-service frontend-user
 
       - name: Wait for the stack
         run: |
@@ -179,6 +207,29 @@ jobs:
           echo "Stack did not become ready in time" >&2
           docker compose logs --tail 100 >&2
           exit 1
+
+      # What the services fetch while starting shows up only in the container logs.
+      - name: Count packages the services fetched from Maven Central
+        run: |
+          for service in user-service expense-service; do
+            echo "$service: $(docker compose logs "$service" | grep -c 'Downloaded from central')"
+          done
+
+      # Saved before the tests, so a failing test does not throw the packages away. Our own modules stay
+      # out of the cache: they must always come from this commit.
+      - name: Collect the services' Maven packages
+        if: steps.maven-cache.outputs.cache-hit != 'true'
+        run: |
+          docker compose cp user-service:/root/.m2/repository/. ~/.m2/repository
+          docker compose cp expense-service:/root/.m2/repository/. ~/.m2/repository
+          rm -rf ~/.m2/repository/com/splitz
+
+      - name: Save Maven packages
+        if: steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
       - name: Run Playwright suite
         working-directory: frontend-user

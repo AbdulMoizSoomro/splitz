@@ -39,9 +39,10 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 - **Invite links**: anyone with a group's link can join it for seven days, without being looked up by
   username first (see [ADR 0008](./docs/adr/0008-group-invite-links.md))
 - Governance: only an `OWNER` can demote an `ADMIN`; `ADMIN`s hold peer-removal authority; the owner
-  is untouchable
+  is untouchable, but can hand the group to another member
 - **Settled Membership Invariant** — a user cannot leave while holding a non-zero balance or a pending
   settlement
+- A group can only be deleted once it is settled
 
 ### Expenses
 - Five split types: `EQUAL`, `EXACT`, `PERCENTAGE`, `SHARES`, `ADJUSTMENT`
@@ -59,7 +60,8 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 ### Smart Debt Reduction
 - **Greedy net-balance matching** (O(N log N)) guaranteeing at most N−1 transactions for N participants
 - Read-only **Suggested Settlement Plan** — never mutates expenses or splits, so the audit trail stays intact
-- Two scopes: intra-group, or global cross-group aggregation
+- Each group is simplified on its own: what members owe in other groups never changes its plan (see
+  [ADR 0006](./docs/adr/0006-debt-simplification-stays-within-one-group.md))
 - Group governance toggle (Admin/Owner)
 - **Dual-level opt-out** — per group, and an account-level opt-out that acts as a hard override across
   every group (see [ADR 0003](./docs/adr/0003-account-level-simplification-opt-out.md))
@@ -110,6 +112,7 @@ splitz/
 ├── config/init-db/                # Database bootstrap for the integrated environment
 ├── docs/                          # ADRs, architecture analysis, diagrams
 ├── docker-compose.yml             # Integrated environment
+├── docker-compose.ci.yml          # CI only: builds from cached Maven packages
 └── CONTEXT.md                     # Domain language (source of truth)
 ```
 
@@ -210,9 +213,9 @@ cd frontend-user && npm ci && npm run dev
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 492 tests |
-| Frontend unit | `cd frontend-user && npx vitest run` | 232 tests |
-| End-to-end | `cd frontend-user && npx playwright test` | 41 tests |
+| Backend (all modules) | `mvn verify` | 621 tests |
+| Frontend unit | `cd frontend-user && npx vitest run` | 345 tests |
+| End-to-end | `cd frontend-user && npx playwright test` | 65 tests |
 
 ```bash
 # Backend, single module
@@ -297,7 +300,8 @@ with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token a
 | POST | `/groups/{groupId}/members` · `/members/bulk` | Admin (per governance) |
 | GET | `/groups/{groupId}/potential-members` | Member |
 | PUT | `/groups/{groupId}/members/{userId}/role` | Owner / ADMIN |
-| DELETE | `/groups/{groupId}/members/{userId}` | Self / Admin |
+| DELETE | `/groups/{groupId}/members/{userId}` | Self / Admin (members per governance) |
+| PUT | `/groups/{groupId}/owner` | Owner |
 | GET · POST · DELETE | `/groups/{groupId}/invites` | Admin (per governance) |
 | GET | `/invites/{token}` | Public; the group's name and who invited, 410 once the link is dead |
 | POST | `/invites/{token}/accept` | Authenticated |
@@ -327,6 +331,11 @@ with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token a
 | GET | `/activity` | Authenticated |
 
 > `/payments` and `/settlements` are interchangeable aliases. Both are live; `/payments` is canonical.
+>
+> Every `POST` that records a payment accepts an optional `Idempotency-Key` header of 1 to 128
+> characters. Repeating a request with the same key returns the original result instead of recording
+> the payment again. Reusing a key with different details returns 409. See
+> [ADR 0004](./docs/adr/0004-payment-request-idempotency.md).
 
 ### Debt simplification — `expense-service`
 

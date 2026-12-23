@@ -3,6 +3,7 @@ package com.splitz.expense.controller;
 import com.splitz.expense.dto.AddMemberRequest;
 import com.splitz.expense.dto.BulkAddMembersRequest;
 import com.splitz.expense.dto.GroupDTO;
+import com.splitz.expense.dto.TransferOwnershipRequest;
 import com.splitz.expense.dto.UpdateMemberRoleRequest;
 import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.service.MembershipService;
@@ -67,6 +68,14 @@ public class MembershipController {
     GroupDTO result =
         membershipService.updateMemberRole(
             groupId, memberUserId, request, splitzAuthorizer.getCurrentUserId());
+    return ResponseEntity.ok(result);
+  }
+
+  @PutMapping("/{groupId}/owner")
+  public ResponseEntity<GroupDTO> transferOwnership(
+      @PathVariable("groupId") Long groupId, @Valid @RequestBody TransferOwnershipRequest request) {
+    GroupDTO result =
+        membershipService.transferOwnership(groupId, request, splitzAuthorizer.getCurrentUserId());
     return ResponseEntity.ok(result);
   }
 }

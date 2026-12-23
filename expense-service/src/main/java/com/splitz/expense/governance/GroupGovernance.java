@@ -2,6 +2,10 @@ package com.splitz.expense.governance;
 
 import com.splitz.expense.model.GroupRole;
 
+/**
+ * Who may do what in a group. A deleted group counts as not found in every rule here, so nothing
+ * can be recorded in it once its members can no longer see it.
+ */
 public interface GroupGovernance {
   /**
    * Asserts that a user is a member of the group, or is a global admin. Throws
@@ -39,10 +43,17 @@ public interface GroupGovernance {
   void assertCanChangeRole(Long groupId, Long actorUserId, Long targetUserId, GroupRole newRole);
 
   /**
-   * Asserts that an acting user can remove a member or self-leave the group. Verifies that the
-   * actor has admin authority to remove others, the owner is untouchable, and enforces the Settled
-   * Membership Invariant (zero-balance, no active settlements). Throws
-   * UnauthorizedException/IllegalStateException if invariants fail.
+   * Asserts that an acting user may hand the group to another member. Only the owner may, and only
+   * to a current member who does not own it already, so the group always has exactly one owner.
+   * Throws UnauthorizedException/ResourceNotFoundException/IllegalArgumentException if not.
+   */
+  void assertCanTransferOwnership(Long groupId, Long actorUserId, Long newOwnerUserId);
+
+  /**
+   * Asserts that an acting user can remove a member or self-leave the group. Admins can remove
+   * anyone but the owner; members can remove other members, but no admin, when
+   * allowMembersToManageMembers is on. Enforces the Settled Membership Invariant (zero-balance, no
+   * active settlements). Throws UnauthorizedException/IllegalStateException if invariants fail.
    */
   void assertCanRemoveMember(Long groupId, Long actorUserId, Long targetUserId);
 
@@ -54,8 +65,16 @@ public interface GroupGovernance {
   void assertCanManageGroup(Long groupId, Long actorUserId);
 
   /**
-   * Query checks if a user is a member of the group. Returns false when the group does not exist;
-   * repository failures are propagated rather than treated as an authorization result.
+   * Asserts that an acting user may delete the group: they can manage it, nobody in it owes
+   * anything and no payment is unconfirmed. Deleting an unsettled group would leave its debts in
+   * everyone's totals with no group left to settle them in. Throws
+   * UnauthorizedException/IllegalStateException if not.
+   */
+  void assertCanDeleteGroup(Long groupId, Long actorUserId);
+
+  /**
+   * Query checks if a user is a member of the group. Returns false when the group does not exist or
+   * was deleted; repository failures are propagated rather than treated as an authorization result.
    */
   boolean isMember(Long groupId, Long userId);
 }

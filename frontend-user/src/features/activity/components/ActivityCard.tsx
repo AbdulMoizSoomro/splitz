@@ -20,7 +20,9 @@ export function ActivityCard({ view }: { view: ActivityCardView }) {
         <p className="font-medium break-words text-foreground">{view.title}</p>
         <p className="text-sm text-muted-foreground">
           {view.type === "EXPENSE" && <>{view.subdetail} · </>}
-          {view.group ? (
+          {view.group && !view.group.name ? (
+            "Former group"
+          ) : view.group ? (
             <Link to={`/groups/${view.group.id}`} className="font-medium hover:underline">
               {view.group.name}
             </Link>

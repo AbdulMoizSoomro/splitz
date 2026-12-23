@@ -2,7 +2,6 @@ package com.splitz.expense.balance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -22,7 +21,6 @@ import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupSimplificationSettings;
 import com.splitz.expense.model.PlanStatus;
 import com.splitz.expense.model.SettlementStatus;
-import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.model.SimplifiedDebtTransaction;
 import com.splitz.expense.model.TransactionStatus;
 import com.splitz.expense.netting.DebtNettingEngine;
@@ -102,8 +100,8 @@ class FinancialLedgerEngineTest {
     @DisplayName("aggregates counterparty across multiple groups and enriches with user details")
     void aggregatesCounterpartyAcrossGroups() {
       Long userId = 1L;
-      Group tripGroup = Group.builder().id(10L).name("Trip").build();
-      Group flatGroup = Group.builder().id(20L).name("Flat").build();
+      Group tripGroup = Group.builder().id(10L).name("Trip").active(true).build();
+      Group flatGroup = Group.builder().id(20L).name("Flat").active(true).build();
 
       GroupMember m1Trip = GroupMember.builder().id(101L).group(tripGroup).userId(userId).build();
       GroupMember m1Flat = GroupMember.builder().id(102L).group(flatGroup).userId(userId).build();
@@ -188,8 +186,8 @@ class FinancialLedgerEngineTest {
     @DisplayName("filters out counterparties whose net balance cancels to zero")
     void filtersOutZeroBalanceCounterparties() {
       Long userId = 1L;
-      Group tripGroup = Group.builder().id(10L).name("Trip").build();
-      Group flatGroup = Group.builder().id(20L).name("Flat").build();
+      Group tripGroup = Group.builder().id(10L).name("Trip").active(true).build();
+      Group flatGroup = Group.builder().id(20L).name("Flat").active(true).build();
 
       GroupMember m1Trip = GroupMember.builder().id(101L).group(tripGroup).userId(userId).build();
       GroupMember m1Flat = GroupMember.builder().id(102L).group(flatGroup).userId(userId).build();
@@ -244,7 +242,7 @@ class FinancialLedgerEngineTest {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
 
-      Group group = Group.builder().id(groupId).name("Group 1").build();
+      Group group = Group.builder().id(groupId).name("Group 1").active(true).build();
       GroupMember member1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember member2 = GroupMember.builder().userId(2L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(member1, member2));
@@ -293,7 +291,7 @@ class FinancialLedgerEngineTest {
                   .simplificationEnabled(false)
                   .build());
 
-      Group group = Group.builder().id(groupId).name("Group 1").build();
+      Group group = Group.builder().id(groupId).name("Group 1").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
       GroupMember m3 = GroupMember.builder().userId(3L).group(group).build();
@@ -372,7 +370,7 @@ class FinancialLedgerEngineTest {
       Long userId = 1L;
       Long friendId = 2L;
 
-      Group group = Group.builder().id(10L).name("Shared Group").build();
+      Group group = Group.builder().id(10L).name("Shared Group").active(true).build();
       GroupMember memberUser = GroupMember.builder().userId(userId).group(group).build();
       GroupMember memberFriend = GroupMember.builder().userId(friendId).group(group).build();
 
@@ -410,7 +408,7 @@ class FinancialLedgerEngineTest {
     void computesSimplificationPlanSuccessfully() {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
-      Group group = Group.builder().id(groupId).name("Test Group").build();
+      Group group = Group.builder().id(groupId).name("Test Group").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1, m2));
@@ -464,7 +462,7 @@ class FinancialLedgerEngineTest {
                   .simplificationEnabled(false)
                   .build());
 
-      Group group = Group.builder().id(groupId).name("Test Group").build();
+      Group group = Group.builder().id(groupId).name("Test Group").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1));
 
@@ -476,54 +474,11 @@ class FinancialLedgerEngineTest {
     }
 
     @Test
-    @DisplayName("computes simplification plan with CROSS_GROUP scope across memberships")
-    void computesCrossGroupSimplificationPlan() {
-      Long groupId = 10L;
-      when(groupRepository.existsById(groupId)).thenReturn(true);
-      Group group10 = Group.builder().id(groupId).name("Group 10").build();
-      Group group20 = Group.builder().id(20L).name("Group 20").build();
-      GroupMember m1G10 = GroupMember.builder().userId(1L).group(group10).build();
-      GroupMember m2G10 = GroupMember.builder().userId(2L).group(group10).build();
-      GroupMember m1G20 = GroupMember.builder().userId(1L).group(group20).build();
-
-      when(settingsService.readSettings(groupId))
-          .thenReturn(
-              GroupSimplificationSettings.builder()
-                  .groupId(groupId)
-                  .simplificationEnabled(true)
-                  .simplificationScope(SimplificationScope.CROSS_GROUP)
-                  .optOutUserIds(new HashSet<>())
-                  .build());
-      when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1G10, m2G10));
-      when(groupMemberRepository.findByUserIdIn(List.of(1L, 2L)))
-          .thenReturn(List.of(m1G10, m2G10, m1G20));
-
-      when(userClient.getUsersByIds(anyList())).thenReturn(List.of());
-      DebtSimplificationPlan plan =
-          DebtSimplificationPlan.builder()
-              .groupId(groupId)
-              .status(PlanStatus.PROPOSED)
-              .transactions(List.of())
-              .optedOutUserIds(new HashSet<>())
-              .totalDebtVolume(BigDecimal.ZERO)
-              .build();
-      when(debtNettingEngine.simplifyDebts(
-              eq(groupId), anyMap(), anySet(), anyMap(), any(Integer.class)))
-          .thenReturn(plan);
-
-      var dto = engine.computeSimplificationPlan(groupId);
-
-      assertThat(dto).isNotNull();
-      assertThat(dto.getScope()).isEqualTo("CROSS_GROUP");
-      assertThat(dto.isSimplificationEnabled()).isTrue();
-    }
-
-    @Test
     @DisplayName("computeSimplificationPlan honors effective account opt-out override")
     void honorsAccountOptOutOverride() {
       Long groupId = 10L;
       when(groupRepository.existsById(groupId)).thenReturn(true);
-      Group group = Group.builder().id(groupId).name("Group 10").build();
+      Group group = Group.builder().id(groupId).name("Group 10").active(true).build();
       GroupMember m1 = GroupMember.builder().userId(1L).group(group).build();
       GroupMember m2 = GroupMember.builder().userId(2L).group(group).build();
 
@@ -532,7 +487,6 @@ class FinancialLedgerEngineTest {
               GroupSimplificationSettings.builder()
                   .groupId(groupId)
                   .simplificationEnabled(true)
-                  .simplificationScope(SimplificationScope.INTRA_GROUP)
                   .optOutUserIds(new HashSet<>())
                   .build());
       when(groupMemberRepository.findByGroupId(groupId)).thenReturn(List.of(m1, m2));

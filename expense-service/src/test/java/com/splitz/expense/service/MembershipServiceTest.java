@@ -10,6 +10,7 @@ import com.splitz.expense.client.UserClient;
 import com.splitz.expense.dto.AddMemberRequest;
 import com.splitz.expense.dto.BulkAddMembersRequest;
 import com.splitz.expense.dto.GroupDTO;
+import com.splitz.expense.dto.TransferOwnershipRequest;
 import com.splitz.expense.dto.UpdateMemberRoleRequest;
 import com.splitz.expense.exception.UnauthorizedException;
 import com.splitz.expense.governance.GroupGovernance;
@@ -125,7 +126,7 @@ class MembershipServiceTest {
   @Test
   void removeMember_ShouldInvokeGovernanceAndRemove() {
     doNothing().when(groupGovernance).assertCanRemoveMember(10L, 1L, 2L);
-    when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 2L))
         .thenReturn(Optional.of(adminMember));
 
@@ -136,7 +137,7 @@ class MembershipServiceTest {
 
   @Test
   void removeMember_BySomeoneElse_TurnsOffTheGroupsInviteLinks() {
-    when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 3L))
         .thenReturn(Optional.of(standardMember));
 
@@ -147,7 +148,7 @@ class MembershipServiceTest {
 
   @Test
   void removeMember_WhenLeavingByThemselves_KeepsTheGroupsInviteLinks() {
-    when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 3L))
         .thenReturn(Optional.of(standardMember));
 
@@ -159,11 +160,45 @@ class MembershipServiceTest {
 
   @Test
   void removeMember_GovernanceDenied_ShouldThrowException() {
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
     doThrow(new UnauthorizedException("The group owner cannot be removed"))
         .when(groupGovernance)
         .assertCanRemoveMember(10L, 1L, 1L);
 
     assertThrows(UnauthorizedException.class, () -> membershipService.removeMember(10L, 1L, 1L));
+    verify(groupMemberRepository, never()).delete(any(GroupMember.class));
+  }
+
+  @Test
+  void transferOwnership_MovesOwnershipAndMakesTheNewOwnerAnAdmin() {
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(10L, 3L))
+        .thenReturn(Optional.of(standardMember));
+    when(groupRepository.save(any(Group.class))).thenReturn(group);
+    when(groupMapper.toDTO(any(Group.class))).thenReturn(new GroupDTO());
+
+    membershipService.transferOwnership(10L, new TransferOwnershipRequest(3L), 1L);
+
+    verify(groupGovernance).assertCanTransferOwnership(10L, 1L, 3L);
+    assertEquals(3L, group.getCreatedBy());
+    assertEquals(GroupRole.ADMIN, standardMember.getRole());
+    assertEquals(GroupRole.ADMIN, ownerMember.getRole());
+  }
+
+  @Test
+  void transferOwnership_GovernanceDenied_ShouldChangeNothing() {
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
+    doThrow(new UnauthorizedException("Only the group owner can transfer ownership"))
+        .when(groupGovernance)
+        .assertCanTransferOwnership(10L, 2L, 3L);
+
+    assertThrows(
+        UnauthorizedException.class,
+        () -> membershipService.transferOwnership(10L, new TransferOwnershipRequest(3L), 2L));
+
+    assertEquals(1L, group.getCreatedBy());
+    assertEquals(GroupRole.MEMBER, standardMember.getRole());
+    verify(groupRepository, never()).save(any(Group.class));
   }
 
   @Test
@@ -172,7 +207,7 @@ class MembershipServiceTest {
     request.setRole(GroupRole.MEMBER);
 
     doNothing().when(groupGovernance).assertCanChangeRole(10L, 1L, 2L, GroupRole.MEMBER);
-    when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 2L))
         .thenReturn(Optional.of(adminMember));
     when(groupRepository.save(any(Group.class))).thenReturn(group);

@@ -4,6 +4,7 @@ import com.splitz.expense.client.UserClient;
 import com.splitz.expense.dto.AddMemberRequest;
 import com.splitz.expense.dto.BulkAddMembersRequest;
 import com.splitz.expense.dto.GroupDTO;
+import com.splitz.expense.dto.TransferOwnershipRequest;
 import com.splitz.expense.dto.UpdateMemberRoleRequest;
 import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.exception.ResourceNotFoundException;
@@ -163,14 +164,10 @@ public class MembershipService {
   }
 
   public void removeMember(Long groupId, Long memberUserId, Long userId) {
+    Group group = lockGroup(groupId);
     groupGovernance.assertCanRemoveMember(groupId, userId, memberUserId);
 
-    Group group = getGroupWithMembers(groupId);
-    GroupMember member =
-        groupMemberRepository
-            .findByGroupIdAndUserId(groupId, memberUserId)
-            .orElseThrow(() -> new ResourceNotFoundException("Member not found in this group"));
-
+    GroupMember member = getMember(groupId, memberUserId);
     group.removeMember(member);
     groupMemberRepository.delete(member);
 
@@ -181,18 +178,44 @@ public class MembershipService {
     }
   }
 
+  /**
+   * Hands the group to another member. The new owner also becomes an admin, because the other
+   * governance rules go by role. The former owner stays an admin, which they may be demoted from or
+   * leave like anyone else.
+   */
+  public GroupDTO transferOwnership(Long groupId, TransferOwnershipRequest request, Long userId) {
+    Group group = lockGroup(groupId);
+    groupGovernance.assertCanTransferOwnership(groupId, userId, request.getUserId());
+
+    getMember(groupId, request.getUserId()).setRole(GroupRole.ADMIN);
+    group.setCreatedBy(request.getUserId());
+    return groupMapper.toDTO(groupRepository.save(group));
+  }
+
   public GroupDTO updateMemberRole(
       Long groupId, Long memberUserId, UpdateMemberRoleRequest request, Long userId) {
+    Group group = lockGroup(groupId);
     groupGovernance.assertCanChangeRole(groupId, userId, memberUserId, request.getRole());
 
-    Group group = getGroupWithMembers(groupId);
-    GroupMember member =
-        groupMemberRepository
-            .findByGroupIdAndUserId(groupId, memberUserId)
-            .orElseThrow(() -> new ResourceNotFoundException("Member not found in this group"));
-
-    member.setRole(request.getRole());
+    getMember(groupId, memberUserId).setRole(request.getRole());
     return groupMapper.toDTO(groupRepository.save(group));
+  }
+
+  /**
+   * Loads the group for a change that depends on who owns it. Two such changes at once would each
+   * pass their check and together leave a group whose owner has gone, or is no longer an admin, so
+   * the second one waits here and is then checked against the result of the first.
+   */
+  private Group lockGroup(Long groupId) {
+    return groupRepository
+        .findByIdWithLock(groupId)
+        .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
+  }
+
+  private GroupMember getMember(Long groupId, Long memberUserId) {
+    return groupMemberRepository
+        .findByGroupIdAndUserId(groupId, memberUserId)
+        .orElseThrow(() -> new ResourceNotFoundException("Member not found in this group"));
   }
 
   private Group getGroupWithMembers(Long groupId) {

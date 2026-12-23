@@ -1,5 +1,6 @@
 import { openGroupDetails } from "./helpers/navigation";
 import { test, expect } from "@playwright/test";
+import { waitForLoginPage } from "./helpers/session";
 
 test.describe("Expense Management", () => {
   test("should allow a user to create an expense with equal split", async ({
@@ -19,7 +20,7 @@ test.describe("Expense Management", () => {
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /register/i }).click();
 
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await waitForLoginPage(page);
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /login/i }).click();
@@ -73,7 +74,7 @@ test.describe("Expense Management", () => {
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /register/i }).click();
 
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
     await page.getByRole("button", { name: /login/i }).click();
@@ -187,7 +188,7 @@ test.describe("Expense Management", () => {
       await pageAlice.locator('#email').fill(`${aliceName}@example.com`);
       await pageAlice.locator('#password').fill(password);
       await pageAlice.getByRole("button", { name: /register/i }).click();
-      await expect(pageAlice).toHaveURL(/\/login/);
+      await waitForLoginPage(pageAlice);
       await pageAlice.locator('#username').fill(aliceName);
       await pageAlice.locator('#password').fill(password);
       await pageAlice.getByRole("button", { name: /login/i }).click();
@@ -201,7 +202,7 @@ test.describe("Expense Management", () => {
       await pageBob.locator('#email').fill(`${bobName}@example.com`);
       await pageBob.locator('#password').fill(password);
       await pageBob.getByRole("button", { name: /register/i }).click();
-      await expect(pageBob).toHaveURL(/\/login/);
+      await waitForLoginPage(pageBob);
       await pageBob.locator('#username').fill(bobName);
       await pageBob.locator('#password').fill(password);
       await pageBob.getByRole("button", { name: /login/i }).click();

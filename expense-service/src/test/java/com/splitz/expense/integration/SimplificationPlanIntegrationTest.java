@@ -127,12 +127,42 @@ public class SimplificationPlanIntegrationTest {
                 .header("Authorization", tokenFor(100L))
                 .contentType(APPLICATION_JSON))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.scope").value("INTRA_GROUP"))
         .andExpect(jsonPath("$.status").value("PROPOSED"))
         .andExpect(jsonPath("$.simplificationEnabled").value(true))
         .andExpect(jsonPath("$.simplifiedTransactionCount").value(2))
         .andExpect(jsonPath("$.transactions[0].fromUsername").exists())
         .andExpect(jsonPath("$.transactions[0].toUsername").value("alice"));
+  }
+
+  /**
+   * Bob owes Alice 30 here, and Dora 30 in a group Alice and Charlie are not in. Adding that
+   * outside debt to his balance would make him look able to cover everything Alice is owed, and
+   * Charlie's debt would vanish.
+   */
+  @Test
+  void getPlan_settlesTheWholeGroupWhateverMembersOweElsewhere() throws Exception {
+    Group flat = createGroupWithMembers(100L, 200L, 300L);
+    createEqualExpense(flat, 100L, new BigDecimal("90.00"), new Long[] {100L, 200L, 300L});
+    Group trip = createGroupWithMembers(400L, 200L);
+    createEqualExpense(trip, 400L, new BigDecimal("60.00"), new Long[] {400L, 200L});
+
+    mockMvc
+        .perform(
+            get("/groups/" + flat.getId() + "/simplification-plan")
+                .header("Authorization", tokenFor(100L)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.transactions.length()").value(2))
+        .andExpect(
+            jsonPath("$.transactions[?(@.fromUserId==200 && @.toUserId==100)].amount").value(30.0))
+        .andExpect(
+            jsonPath("$.transactions[?(@.fromUserId==300 && @.toUserId==100)].amount").value(30.0));
+    mockMvc
+        .perform(
+            get("/groups/" + flat.getId() + "/balances").header("Authorization", tokenFor(100L)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.simplifiedDebts.length()").value(2))
+        .andExpect(jsonPath("$.simplifiedDebts[?(@.from==200 && @.to==100)].amount").value(30.0))
+        .andExpect(jsonPath("$.simplifiedDebts[?(@.from==300 && @.to==100)].amount").value(30.0));
   }
 
   @Test

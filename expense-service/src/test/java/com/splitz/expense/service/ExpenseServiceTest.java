@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -108,6 +110,9 @@ class ExpenseServiceTest {
             .categoryId(1L)
             .build();
     lenient().when(splitzAuthorizer.isAdmin()).thenReturn(false);
+    lenient()
+        .when(groupMemberRepository.existsByGroupIdAndUserId(eq(1L), anyLong()))
+        .thenReturn(true);
   }
 
   @Test

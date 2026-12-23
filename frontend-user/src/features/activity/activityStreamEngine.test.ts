@@ -52,7 +52,7 @@ function settlement(
 const resolver = {
   nameOf: (userId: number) => (userId === 1 ? "Alice" : `User ${userId}`),
   groupNameOf: (groupId: number) =>
-    groupId === 1 ? "Ski" : `Group #${groupId}`,
+    groupId === 1 ? "Ski" : undefined,
 };
 
 const NOW = new Date();
@@ -242,13 +242,13 @@ describe("buildCardView (expenses)", () => {
     expect(card.variant).toBe("expense-uninvolved");
   });
 
-  it("falls back to a group label when the group is unknown", () => {
+  it("leaves the name out when the user can no longer open the group", () => {
     const card = buildCardView(
       entry(expense(1, "2026-01-05T00:00:00.000Z", { groupId: 99 })),
       1,
       resolver,
     );
-    expect(card.group?.name).toBe("Group #99");
+    expect(card.group).toEqual({ id: 99, name: undefined });
   });
 });
 

@@ -137,9 +137,9 @@ test.describe("[E2E] Group Roles and Permissions", () => {
         membersCard.locator("span", { hasText: "Admin" }),
       ).not.toBeVisible();
 
-      // 7. Owner promotes the member to Admin via the "Manage role" dropdown
+      // 7. Owner promotes the member to Admin via the "Manage <name>" dropdown
       //    (visible for all non-owner members when actor is Owner or Admin)
-      const manageRoleBtn = pageOwner.getByLabel("Manage role");
+      const manageRoleBtn = pageOwner.getByLabel(/^Manage /);
       await expect(manageRoleBtn).toBeVisible();
       await manageRoleBtn.click();
       const promoteOption = pageOwner.getByText(/promote to admin/i);
@@ -185,7 +185,7 @@ test.describe("[E2E] Group Roles and Permissions", () => {
    * controls are absent for regular members.
    *
    * The governance toggle defaults to ON (allowMembersToManageMembers = true).
-   * A regular Member (not admin, not owner) never sees the "Manage role" dropdown
+   * A regular Member (not admin, not owner) never sees the "Manage <name>" dropdown
    * regardless of this setting — it's gated by isAdmin || isOwner in the UI.
    * This test: Owner creates group with Member, Owner turns governance toggle OFF,
    * and verifies the Member still cannot see any role management controls.
@@ -243,12 +243,12 @@ test.describe("[E2E] Group Roles and Permissions", () => {
       // 7. Member should NOT see "Group Settings" section (owner-only)
       await expect(pageMember.getByText(/group settings/i)).not.toBeVisible();
 
-      // 8. Regular member never sees "Manage role" dropdown (requires Admin or Owner role)
+      // 8. Regular member never sees "Manage <name>" dropdown (requires Admin or Owner role)
       // Navigate to Members tab first
       await pageMember
         .getByRole("tab", { name: "Members", exact: true })
         .click();
-      await expect(pageMember.getByLabel("Manage role")).not.toBeVisible();
+      await expect(pageMember.getByLabel(/^Manage /)).not.toBeVisible();
     } finally {
       await ctxOwner.close();
       await ctxMember.close();
@@ -295,7 +295,7 @@ test.describe("[E2E] Group Roles and Permissions", () => {
       const membersCard = pageOwner.locator(".divide-y");
 
       // 4. Owner promotes the member to Admin
-      const manageRoleBtn = pageOwner.getByLabel("Manage role");
+      const manageRoleBtn = pageOwner.getByLabel(/^Manage /);
       await expect(manageRoleBtn).toBeVisible();
       await manageRoleBtn.click();
       await pageOwner.getByText(/promote to admin/i).click();
@@ -304,7 +304,7 @@ test.describe("[E2E] Group Roles and Permissions", () => {
       ).toBeVisible({ timeout: 10000 });
 
       // 5. Now demote the Admin back to Member using the dropdown
-      await pageOwner.getByLabel("Manage role").click();
+      await pageOwner.getByLabel(/^Manage /).click();
       const demoteOption = pageOwner.getByText(/demote to member/i);
       await expect(demoteOption).toBeVisible();
       await demoteOption.click();
@@ -333,8 +333,8 @@ test.describe("[E2E] Group Roles and Permissions", () => {
         timeout: 10000,
       });
 
-      // 8. As a regular Member again, the demoted user should NOT see "Manage role" dropdown
-      await expect(pageAdmin.getByLabel("Manage role")).not.toBeVisible();
+      // 8. As a regular Member again, the demoted user should NOT see "Manage <name>" dropdown
+      await expect(pageAdmin.getByLabel(/^Manage /)).not.toBeVisible();
     } finally {
       await ctxOwner.close();
       await ctxAdmin.close();

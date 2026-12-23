@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { simplificationService } from "./simplificationService";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { UpdateSimplificationSettingsRequest } from "../../types/simplification";
 import { bindInvalidations, invalidations, queryKeys } from "../../lib/queryKeys";
@@ -95,55 +94,22 @@ export const SimplificationSettingsCard = ({
       </CardHeader>
       <CardContent className="space-y-5">
         {isAdminOrOwner && (
-          <div className="space-y-4 border-b border-border pb-5">
-            <div className="flex items-center justify-between gap-4">
-              <label
-                className="cursor-pointer text-sm font-medium text-foreground"
-                htmlFor="enable-simplification"
-              >
-                Simplify debts in this group
-              </label>
-              <Switch
-                id="enable-simplification"
-                data-testid="enable-simplification-switch"
-                checked={settings.simplificationEnabled}
-                onCheckedChange={(checked) =>
-                  updateSettingsMutation.mutate({
-                    simplificationEnabled: checked,
-                    simplificationScope: settings.simplificationScope,
-                  })
-                }
-                disabled={updateSettingsMutation.isPending}
-              />
-            </div>
-
-            {settings.simplificationEnabled && (
-              <div role="group" aria-label="Which debts to combine" className="flex flex-wrap gap-2">
-                {(
-                  [
-                    ["INTRA_GROUP", "This group only"],
-                    ["CROSS_GROUP", "All groups"],
-                  ] as const
-                ).map(([scope, label]) => (
-                  <Button
-                    key={scope}
-                    type="button"
-                    size="sm"
-                    variant={settings.simplificationScope === scope ? "secondary" : "outline"}
-                    aria-pressed={settings.simplificationScope === scope}
-                    onClick={() =>
-                      updateSettingsMutation.mutate({
-                        simplificationEnabled: settings.simplificationEnabled,
-                        simplificationScope: scope,
-                      })
-                    }
-                    disabled={updateSettingsMutation.isPending}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-            )}
+          <div className="flex items-center justify-between gap-4 border-b border-border pb-5">
+            <label
+              className="cursor-pointer text-sm font-medium text-foreground"
+              htmlFor="enable-simplification"
+            >
+              Simplify debts in this group
+            </label>
+            <Switch
+              id="enable-simplification"
+              data-testid="enable-simplification-switch"
+              checked={settings.simplificationEnabled}
+              onCheckedChange={(checked) =>
+                updateSettingsMutation.mutate({ simplificationEnabled: checked })
+              }
+              disabled={updateSettingsMutation.isPending}
+            />
           </div>
         )}
 

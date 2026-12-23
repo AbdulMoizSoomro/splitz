@@ -20,7 +20,6 @@ import com.splitz.expense.model.GroupSimplificationSettings;
 import com.splitz.expense.model.Payment;
 import com.splitz.expense.model.PlanStatus;
 import com.splitz.expense.model.SettlementStatus;
-import com.splitz.expense.model.SimplificationScope;
 import com.splitz.expense.netting.DebtProjectionEngine;
 import com.splitz.expense.repository.ExpenseRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
@@ -78,10 +77,13 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
   @Override
   public List<CounterpartyResponseDTO> getCounterparties(Long userId) {
+    // Without deleted groups, like the balance with one friend. Debts that cancelled out when a
+    // group was deleted would otherwise come back if someone in it opts out of simplification.
     Map<Long, String> groupNamesById =
         groupMemberRepository.findByUserId(userId).stream()
             .map(GroupMember::getGroup)
             .filter(Objects::nonNull)
+            .filter(Group::isActive)
             .collect(Collectors.toMap(Group::getId, Group::getName, (g1, g2) -> g1));
 
     Map<Long, BigDecimal> counterpartyBalances = new HashMap<>();
@@ -215,7 +217,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     if (!settings.isSimplificationEnabled()) {
       Set<Long> effectiveOptOuts =
           preferenceService.effectiveOptOutUserIds(settings.getOptOutUserIds(), memberIds);
-      return emptyPlan(groupId, settings, effectiveOptOuts);
+      return emptyPlan(groupId, effectiveOptOuts);
     }
 
     List<UserResponse> users = userClient.getUsersByIds(memberIds);
@@ -234,11 +236,9 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     return toPlanDTO(projection.plan(), settings, projection.optedOutUserIds());
   }
 
-  private DebtSimplificationPlanDTO emptyPlan(
-      Long groupId, GroupSimplificationSettings settings, Set<Long> effectiveOptOutUserIds) {
+  private DebtSimplificationPlanDTO emptyPlan(Long groupId, Set<Long> effectiveOptOutUserIds) {
     return DebtSimplificationPlanDTO.builder()
         .groupId(groupId)
-        .scope(settings.getSimplificationScope().name())
         .status(PlanStatus.PROPOSED.name())
         .simplificationEnabled(false)
         .originalTransactionCount(0)
@@ -271,7 +271,6 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
 
     return DebtSimplificationPlanDTO.builder()
         .groupId(plan != null ? plan.getGroupId() : settings.getGroupId())
-        .scope(settings.getSimplificationScope().name())
         .status(
             plan != null && plan.getStatus() != null
                 ? plan.getStatus().name()
@@ -397,7 +396,7 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     }
 
     DebtProjectionEngine.Projection projection =
-        projectIntraGroupDebts(groupId, memberIds, settings, Collections.emptyMap());
+        projectGroupDebts(groupId, memberIds, settings, Collections.emptyMap());
     for (DebtDTO debt : projection.debts()) {
       if (debt.getFrom().equals(userId)) {
         balances.merge(debt.getTo(), debt.getAmount().negate(), BigDecimal::add);
@@ -413,20 +412,8 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
       List<Long> memberIds,
       GroupSimplificationSettings settings,
       Map<Long, String> usernames) {
-    NetBalanceResult balances = resolveGroupNetBalanceResult(groupId, memberIds, settings);
-    return debtProjectionEngine.project(
-        groupId, memberIds, settings.getOptOutUserIds(), balances, usernames);
-  }
-
-  private DebtProjectionEngine.Projection projectIntraGroupDebts(
-      Long groupId,
-      List<Long> memberIds,
-      GroupSimplificationSettings settings,
-      Map<Long, String> usernames) {
     NetBalanceResult balances =
         NetBalanceResult.builder()
-            .groupIdsByUser(
-                memberIds.stream().collect(Collectors.toMap(id -> id, id -> Set.of(groupId))))
             .netBalances(calculateGroupBalances(groupId, memberIds))
             .originalTransactionCount(
                 (int)
@@ -435,62 +422,6 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
             .build();
     return debtProjectionEngine.project(
         groupId, memberIds, settings.getOptOutUserIds(), balances, usernames);
-  }
-
-  private NetBalanceResult resolveGroupNetBalanceResult(
-      Long groupId, List<Long> memberIds, GroupSimplificationSettings settings) {
-    if (settings.getSimplificationScope() == SimplificationScope.CROSS_GROUP) {
-      List<GroupMember> memberships = groupMemberRepository.findByUserIdIn(memberIds);
-      Map<Long, Set<Long>> groupIdsByUser =
-          memberships.stream()
-              .collect(
-                  Collectors.groupingBy(
-                      GroupMember::getUserId,
-                      Collectors.mapping(
-                          membership -> membership.getGroup().getId(), Collectors.toSet())));
-      Set<Long> allGroupIds =
-          groupIdsByUser.values().stream().flatMap(Collection::stream).collect(Collectors.toSet());
-
-      Map<Long, BigDecimal> netBalances = new HashMap<>();
-      if (allGroupIds.isEmpty()) {
-        for (Long memberId : memberIds) {
-          netBalances.put(memberId, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
-        }
-        return NetBalanceResult.builder()
-            .groupIdsByUser(Map.copyOf(groupIdsByUser))
-            .netBalances(Collections.unmodifiableMap(netBalances))
-            .originalTransactionCount(0)
-            .build();
-      }
-
-      Map<Long, Map<Long, BigDecimal>> balances = calculateBalancesInGroups(memberIds, allGroupIds);
-
-      for (Long memberId : memberIds) {
-        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        Map<Long, BigDecimal> byGroup = balances.get(memberId);
-        if (byGroup != null) {
-          for (Long userGroupId : groupIdsByUser.getOrDefault(memberId, Collections.emptySet())) {
-            total = total.add(byGroup.getOrDefault(userGroupId, BigDecimal.ZERO));
-          }
-        }
-        netBalances.put(memberId, total);
-      }
-      return NetBalanceResult.builder()
-          .groupIdsByUser(Map.copyOf(groupIdsByUser))
-          .netBalances(Collections.unmodifiableMap(netBalances))
-          .originalTransactionCount(0)
-          .build();
-    } else {
-      return NetBalanceResult.builder()
-          .groupIdsByUser(
-              memberIds.stream().collect(Collectors.toMap(id -> id, id -> Set.of(groupId))))
-          .netBalances(calculateGroupBalances(groupId, memberIds))
-          .originalTransactionCount(
-              (int)
-                  (expenseRepository.countByGroupId(groupId)
-                      + paymentRepository.countByGroupId(groupId)))
-          .build();
-    }
   }
 
   private void accumulateGlobalSettlements(
@@ -565,9 +496,12 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
     Set<Long> friendGroupIds =
         friendMemberships.stream().map(m -> m.getGroup().getId()).collect(Collectors.toSet());
 
+    // A deleted group is settled and takes no payments, so it is no longer something they share.
     List<Long> sharedGroupIds =
         userMemberships.stream()
-            .map(m -> m.getGroup().getId())
+            .map(GroupMember::getGroup)
+            .filter(Group::isActive)
+            .map(Group::getId)
             .filter(friendGroupIds::contains)
             .distinct()
             .toList();

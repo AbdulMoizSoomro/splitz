@@ -3,6 +3,7 @@ package com.splitz.expense.repository;
 import com.splitz.expense.model.Expense;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
   List<Expense> findByGroupId(Long groupId);
+
+  /** Tells which group to lock before the expense itself is loaded. */
+  @Query("SELECT e.group.id FROM Expense e WHERE e.id = :id")
+  Optional<Long> findGroupIdById(@Param("id") Long id);
 
   long countByGroupId(Long groupId);
 

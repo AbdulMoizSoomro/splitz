@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForLoginPage } from "./helpers/session";
 
 test.describe("Authentication Flow", () => {
   test("should allow a user to register and then login", async ({ page }) => {
@@ -21,7 +22,7 @@ test.describe("Authentication Flow", () => {
     await page.getByRole("button", { name: /register/i }).click();
 
     // 3. Should be redirected to login
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
 
     // 4. Fill login form
     await page.locator('#username').fill(username);
@@ -53,7 +54,7 @@ test.describe("Authentication Flow", () => {
     await page.locator("#email").fill(`cookie_${timestamp}@example.com`);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: /register/i }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await waitForLoginPage(page);
 
     // Login answers with the cookie and an empty body: no token for the page to keep.
     const loginResponse = page.waitForResponse(

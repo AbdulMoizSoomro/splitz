@@ -40,7 +40,9 @@ Read the relevant ADR before touching these areas:
 | [0001](../docs/adr/0001-shared-security-authorizer.md) | Shared stateless authorization across services |
 | [0002](../docs/adr/0002-membership-lifecycle-module.md) | Group membership lifecycle and its invariants |
 | [0003](../docs/adr/0003-account-level-simplification-opt-out.md) | Account-level debt-simplification opt-out |
+| [0004](../docs/adr/0004-payment-request-idempotency.md) | Payment request keys, so a retry cannot record a payment twice |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
+| [0006](../docs/adr/0006-debt-simplification-stays-within-one-group.md) | Debt simplification stays within one group |
 | [0008](../docs/adr/0008-group-invite-links.md) | Invite links: who may create one, when it stops working, what it shows |
 
 ---
@@ -72,7 +74,7 @@ rule, find whether a seam already owns it:
 
 | Seam | Owns |
 |------|------|
-| `governance.GroupGovernance` | Membership authority and the Settled Membership Invariant |
+| `governance.GroupGovernance` | Membership authority, ownership, group deletion and the Settled Membership Invariant |
 | `service.GroupInviteService` | Invite links: lifetime, turning them off, what a visitor sees |
 | `calculator.ExpenseSplitEngine` | Split maths for all five split types, remainder distribution |
 | `balance.FinancialLedgerEngine` | Ledger aggregation, pushed down to the database |
@@ -186,9 +188,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V21` and `V25` (categories, groups, expenses, splits, settlements,
+- `expense-service` — `V1`–`V23` and `V25` (categories, groups, expenses, splits, settlements,
   activity log, payments unification, replicated tables, simplification, user simplification
-  preferences, invite links)
+  preferences, payment request keys, retired cross-group scope, invite links)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.
@@ -237,9 +239,9 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 492 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 232 |
-| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 41 |
+| Backend (all modules) | `mvn verify` | 621 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 345 |
+| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 65 |
 
 When running backend tests, filter the output to keep it readable:
 
@@ -260,7 +262,13 @@ integration, `@WithMockUser` for security.
 Four jobs in dependency order: `lint` (`mvn validate`, Checkstyle + Spotless) → `build`
 (`mvn package -DskipTests`) → `test` (`mvn verify`) → `e2e` (Playwright against the Docker stack).
 
-Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything else runs the full chain.
+Each job caches its own Maven packages, because a saved cache never changes and the jobs need different
+ones. The e2e job also passes its cache to the image builds: `docker-compose.ci.yml` replaces the empty
+`m2` stage in both service Dockerfiles. Local builds never load that file.
+
+Every pull request runs the full chain, docs-only ones included. `main` accepts changes only through a
+pull request whose four checks passed with the latest `main` merged in, and nobody can bypass that. A
+push to `main` skips the chain for docs-only changes (`**/*.md`, `docs/**`).
 
 ---
 
@@ -274,9 +282,13 @@ Workflows skip entirely for docs-only changes (`**/*.md`, `docs/**`). Anything e
 - **Ownership Invariant** — a group always has exactly one `OWNER`; transfer before leaving.
 - **Settled Membership Invariant** — no leaving or removal while holding a non-zero balance or a
   pending settlement.
+- **Group money lock** — call `GroupRepository.lockForMoneyChange` before checking or writing anything
+  that adds or changes an expense or payment in a group (ADR 0002).
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.
+- **Simplification stays within one group** — never add balances from other groups to a group's plan
+  (ADR 0006).
 
 ---
 

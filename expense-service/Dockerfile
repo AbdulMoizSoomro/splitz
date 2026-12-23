@@ -3,6 +3,10 @@
 # Optimized for Development and Production
 # =============================================================================
 
+# Empty here, so a local build downloads its packages as usual. CI replaces this stage with its
+# cached Maven repository (docker-compose.ci.yml).
+FROM scratch AS m2
+
 # -----------------------------------------------------------------------------
 # Stage 1: Base / Dependency Cache
 # -----------------------------------------------------------------------------
@@ -24,6 +28,8 @@ COPY expense-service/pom.xml /build/expense-service/
 # Create stub for user-service to satisfy parent module list
 RUN mkdir -p /build/user-service && \
     echo '<?xml version="1.0"?><project><modelVersion>4.0.0</modelVersion><parent><groupId>com.splitz</groupId><artifactId>splitz</artifactId><version>1.0-SNAPSHOT</version></parent><artifactId>user-service</artifactId></project>' > /build/user-service/pom.xml
+
+COPY --from=m2 / /root/.m2/repository/
 
 # Install common-security and cache dependencies
 RUN mvn install -pl common-security -am -DskipTests -B

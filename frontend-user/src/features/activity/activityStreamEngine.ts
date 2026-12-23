@@ -65,7 +65,8 @@ export type ActivityEntry = ExpenseEntry | SettlementEntry;
 
 export interface ActivityNameResolver {
   nameOf: (userId: number) => string;
-  groupNameOf: (groupId: number) => string;
+  /** Undefined for a group that was deleted or that the user has left. */
+  groupNameOf: (groupId: number) => string | undefined;
 }
 
 export type ActivityCardVariant =
@@ -92,7 +93,8 @@ export interface ActivityCardView {
   dateLabel: string;
   /** Empty for expenses, which are recorded by day. */
   timeLabel: string;
-  group?: { id: number; name: string };
+  /** The name is missing when the user can no longer open the group. */
+  group?: { id: number; name?: string };
   isDirect?: boolean;
   status?: Settlement["status"];
   statusLabel?: string;
@@ -396,9 +398,11 @@ export function useActivityStreamEngine() {
   const resolver: ActivityNameResolver = useMemo(
     () => ({
       nameOf: (userId) => nameMap[userId] ?? `User ${userId}`,
+      // Until the groups are loaded, a missing one says nothing about whether it still exists.
       groupNameOf: (groupId) =>
-        groupsQuery.data?.find((g) => g.id === groupId)?.name ??
-        `Group #${groupId}`,
+        groupsQuery.data
+          ? groupsQuery.data.find((g) => g.id === groupId)?.name
+          : `Group #${groupId}`,
     }),
     [nameMap, groupsQuery.data],
   );

@@ -11,10 +11,8 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { friendService } from "./friendService";
-import {
-  settlementService,
-  type CreateSettlementRequest,
-} from "../balances/settlementService";
+import type { CreateSettlementRequest } from "../balances/settlementService";
+import { isGroupRefusal, usePaymentRecorder } from "../balances/usePaymentRecorder";
 import { MONEY_TOLERANCE } from "../balances/ledger";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -53,7 +51,7 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
     suggestedAmount < 0 ? "PAY" : "RECEIVE",
   );
   const [isAllocating, setIsAllocating] = useState(false);
-  const [allocations, setAllocations] = useState<Record<number, string>>({});
+  const [typedAllocations, setAllocations] = useState<Record<number, string>>({});
 
   const invalidate = bindInvalidations(useQueryClient());
 
@@ -64,6 +62,12 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
   });
 
   const sharedGroups = balanceData?.groupBalances ?? [];
+  // A group can be deleted while this is open. Its amount must not linger where nobody can see it.
+  const allocations = Object.fromEntries(
+    Object.entries(typedAllocations).filter(([groupId]) =>
+      sharedGroups.some((group) => group.groupId === Number(groupId)),
+    ),
+  );
   const numAmount = parseFloat(amount) || 0;
 
   const { totalAllocated, isValid: isAllocationValid } = validateSettlementAllocation({
@@ -89,8 +93,22 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
     setIsAllocating(!isAllocating);
   };
 
+  const paymentRecorder = usePaymentRecorder();
   const createMutation = useMutation({
-    mutationFn: (data: CreateSettlementRequest) => settlementService.createSettlement(data),
+    // Identify the attempt by what was entered, never by what the balances make of it: those can
+    // change after a lost response, and a new key could then save the same payment twice.
+    mutationFn: (data: CreateSettlementRequest) =>
+      paymentRecorder.createSettlement(
+        data,
+        JSON.stringify({
+          currentUserId,
+          friendId: friend.id,
+          amount,
+          type,
+          isAllocating,
+          typedAllocations,
+        }),
+      ),
     onSuccess: () => {
       invalidations.moneyChanged(invalidate);
       toast.success("Settlement recorded successfully", {
@@ -100,6 +118,7 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
       onClose();
     },
     onError: (error: Error | AxiosError) => {
+      if (isGroupRefusal(error)) invalidations.moneyChanged(invalidate);
       const message =
         error instanceof AxiosError
           ? error.response?.data?.detail || error.response?.data?.message

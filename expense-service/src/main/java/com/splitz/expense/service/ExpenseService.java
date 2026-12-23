@@ -5,6 +5,7 @@ import com.splitz.expense.activity.SplitChange;
 import com.splitz.expense.calculator.ExpenseSplitEngine;
 import com.splitz.expense.dto.CreateExpenseRequest;
 import com.splitz.expense.dto.ExpenseDTO;
+import com.splitz.expense.dto.SplitRequest;
 import com.splitz.expense.dto.UpdateExpenseRequest;
 import com.splitz.expense.exception.ResourceNotFoundException;
 import com.splitz.expense.governance.GroupGovernance;
@@ -19,6 +20,7 @@ import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import com.splitz.security.authorization.SharedSecurityAuthorizer;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,7 @@ public class ExpenseService {
 
   @Transactional
   public ExpenseDTO createExpense(Long groupId, CreateExpenseRequest request, Long currentUserId) {
+    groupRepository.lockForMoneyChange(List.of(groupId));
     groupGovernance.assertIsMember(groupId, currentUserId);
     Group group =
         groupRepository
@@ -50,6 +53,7 @@ public class ExpenseService {
     if (!groupMemberRepository.existsByGroupIdAndUserId(groupId, request.getPaidBy())) {
       throw new IllegalArgumentException("Payer must be a member of the group");
     }
+    assertCanShare(groupId, request.getSplits(), Set.of());
 
     Category category = findCategory(request.getCategoryId());
 
@@ -121,7 +125,7 @@ public class ExpenseService {
 
   @Transactional
   public ExpenseDTO updateExpense(Long id, UpdateExpenseRequest request, Long currentUserId) {
-    Expense expense = findExpense(id);
+    Expense expense = findExpenseForChange(id);
 
     checkAuthorization(expense, currentUserId);
 
@@ -158,6 +162,10 @@ public class ExpenseService {
       }
       expense.setPaidBy(request.getPaidBy());
     }
+    assertCanShare(
+        expense.getGroup().getId(),
+        request.getSplits(),
+        expense.getSplits().stream().map(ExpenseSplit::getUserId).collect(Collectors.toSet()));
     if (resolvedCategory != null) {
       expense.setCategory(resolvedCategory);
     }
@@ -177,12 +185,38 @@ public class ExpenseService {
 
   @Transactional
   public void deleteExpense(Long id, Long currentUserId) {
-    Expense expense = findExpense(id);
+    Expense expense = findExpenseForChange(id);
 
     checkAuthorization(expense, currentUserId);
 
     expenseActivityLogEngine.recordDeleted(expense, currentUserId);
     expenseRepository.delete(expense);
+  }
+
+  /**
+   * Nobody may be given a share after leaving: they could no longer see or settle it in the group.
+   * Someone who is already on the expense may stay on it, so that old expenses remain editable.
+   */
+  private void assertCanShare(
+      Long groupId, List<SplitRequest> splits, Set<Long> userIdsAlreadySharing) {
+    if (splits == null) {
+      return;
+    }
+    for (SplitRequest split : splits) {
+      if (!userIdsAlreadySharing.contains(split.getUserId())
+          && !groupMemberRepository.existsByGroupIdAndUserId(groupId, split.getUserId())) {
+        throw new IllegalArgumentException(
+            "Everyone who shares the expense must be a member of the group");
+      }
+    }
+  }
+
+  /** Loads the expense only once its group is locked, so that the copy is not outdated. */
+  private Expense findExpenseForChange(Long id) {
+    expenseRepository
+        .findGroupIdById(id)
+        .ifPresent(groupId -> groupRepository.lockForMoneyChange(List.of(groupId)));
+    return findExpense(id);
   }
 
   private Expense findExpense(Long id) {
