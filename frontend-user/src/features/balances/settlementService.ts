@@ -1,3 +1,4 @@
+import { newRequestKey } from "../../lib/requestKey";
 import { expenseApi } from "../../lib/axios";
 
 export interface CreateSettlementRequest {
@@ -48,7 +49,7 @@ export interface Settlement {
 export const settlementService = {
   createSettlement: async (
     data: CreateSettlementRequest,
-    requestKey: string = crypto.randomUUID(),
+    requestKey: string = newRequestKey(),
   ): Promise<Settlement> => {
     const response = await expenseApi.post<Settlement>("/settlements", data, {
       headers: { "Idempotency-Key": requestKey },
@@ -59,7 +60,7 @@ export const settlementService = {
   createGroupPayment: async (
     groupId: number,
     data: Omit<CreateSettlementRequest, "groupId">,
-    requestKey: string = crypto.randomUUID(),
+    requestKey: string = newRequestKey(),
   ): Promise<Settlement> => {
     const response = await expenseApi.post<Settlement>(
       `/groups/${groupId}/payments`,
@@ -71,7 +72,7 @@ export const settlementService = {
 
   createDirectPayment: async (
     data: Omit<CreateSettlementRequest, "groupId">,
-    requestKey: string = crypto.randomUUID(),
+    requestKey: string = newRequestKey(),
   ): Promise<Settlement> => {
     const response = await expenseApi.post<Settlement>(
       "/payments/direct",

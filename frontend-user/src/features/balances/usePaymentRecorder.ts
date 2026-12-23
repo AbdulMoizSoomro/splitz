@@ -1,3 +1,4 @@
+import { newRequestKey } from "../../lib/requestKey";
 import { useState } from "react";
 import { settlementService, type CreateSettlementRequest } from "./settlementService";
 
@@ -8,7 +9,7 @@ export function usePaymentRecorder() {
     return async (data: CreateSettlementRequest, intent = JSON.stringify(data)) => {
       // Background balances can change automatic allocations after response loss.
       // Retry the original payload until the user changes the form inputs.
-      const attempt = attempts.get(intent) ?? { key: crypto.randomUUID(), data };
+      const attempt = attempts.get(intent) ?? { key: newRequestKey(), data };
       attempts.set(intent, attempt);
       const result = await settlementService.createSettlement(attempt.data, attempt.key);
       attempts.delete(intent);
