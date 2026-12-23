@@ -69,6 +69,7 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   public boolean canManageMembers(Long groupId, Long userId) {
     return groupRepository
         .findById(groupId)
+        .filter(Group::isActive)
         .flatMap(
             group ->
                 groupMemberRepository

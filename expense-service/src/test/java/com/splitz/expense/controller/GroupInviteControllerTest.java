@@ -90,7 +90,7 @@ class GroupInviteControllerTest {
   void revokeInvites_ReturnsNoContent() throws Exception {
     mockMvc.perform(delete("/groups/10/invites")).andExpect(status().isNoContent());
 
-    verify(inviteService).revokeInvites(10L);
+    verify(inviteService).revokeInvites(10L, 1L);
   }
 
   @Test

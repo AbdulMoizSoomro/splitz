@@ -228,6 +228,14 @@ class GroupGovernanceTest {
     assertFalse(groupGovernance.canManageMembers(1L, 100L));
   }
 
+  @Test
+  void canManageMembers_WhenGroupWasDeleted_ShouldBeFalse() {
+    group.setActive(false);
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+
+    assertFalse(groupGovernance.canManageMembers(1L, 100L));
+  }
+
   // --- Slice 3: Expense Editing policy (assertCanEditExpense) ---
 
   @Test

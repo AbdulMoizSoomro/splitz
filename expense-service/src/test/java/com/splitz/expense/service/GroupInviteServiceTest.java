@@ -77,11 +77,12 @@ class GroupInviteServiceTest {
             .expiresAt(Instant.now().plusSeconds(60))
             .build();
     lenient().when(groupRepository.findById(GROUP)).thenReturn(Optional.of(group));
+    lenient().when(groupRepository.findByIdWithLock(GROUP)).thenReturn(Optional.of(group));
     lenient().when(groupGovernance.canManageMembers(GROUP, INVITER)).thenReturn(true);
     lenient().when(inviteRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invite));
     lenient()
-        .when(inviteRepository.findByTokenHashForUpdate(anyString()))
-        .thenReturn(Optional.of(invite));
+        .when(inviteRepository.findGroupIdByTokenHash(anyString()))
+        .thenReturn(Optional.of(GROUP));
   }
 
   // --- Creating ---
@@ -190,7 +191,7 @@ class GroupInviteServiceTest {
   @Test
   void anUnknownLinkIsNotFound() {
     when(inviteRepository.findByTokenHash(anyString())).thenReturn(Optional.empty());
-    when(inviteRepository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.empty());
+    when(inviteRepository.findGroupIdByTokenHash(anyString())).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> inviteService.previewInvite("wrong", null))
         .isInstanceOf(ResourceNotFoundException.class)

@@ -60,7 +60,11 @@ public class GroupInviteService {
   private final UserClient userClient;
 
   public CreatedGroupInviteDTO createInvite(Long groupId, Long userId) {
-    if (!groupRepository.findById(groupId).map(Group::isActive).orElse(false)) {
+    // Makes sure the inviter's name is known here. A signed-out visitor has no token with which
+    // user-service could be asked for it later. Done first, so the group is not locked meanwhile.
+    userClient.getUserById(userId);
+
+    if (!lockGroup(groupId).isActive()) {
       throw new ResourceNotFoundException("Group not found");
     }
     // A global admin passes the endpoint's check without being in the group. Their link would rest
@@ -68,10 +72,6 @@ public class GroupInviteService {
     if (!groupGovernance.canManageMembers(groupId, userId)) {
       throw new UnauthorizedException("Only people in this group can invite others to it");
     }
-    // Makes sure the inviter's name is known here. A signed-out visitor has no token with which
-    // user-service could be asked for it later.
-    userClient.getUserById(userId);
-
     String token = newToken();
     Instant expiresAt = Instant.now().plus(LIFETIME);
     inviteRepository.save(
@@ -101,7 +101,9 @@ public class GroupInviteService {
         .toList();
   }
 
-  public void revokeInvites(Long groupId) {
+  public void revokeInvites(Long groupId, Long userId) {
+    lockGroup(groupId);
+    groupGovernance.assertCanManageMembers(groupId, userId);
     inviteRepository.revokeAll(groupId, Instant.now());
   }
 
@@ -124,10 +126,17 @@ public class GroupInviteService {
   /**
    * Joins the group behind the link. Someone who is in it already is simply let through, even by a
    * link that has since expired: people reopen the message with the link to get back to the group.
+   *
+   * <p>Locks the group before it looks at the link or the members. Deleting the group, removing
+   * someone, changing who may add members and turning links off all take the same lock, so none of
+   * them can happen between the checks here and the visitor becoming a member.
    */
   public GroupDTO acceptInvite(String token, Long userId) {
-    GroupInvite invite = found(inviteRepository.findByTokenHashForUpdate(hash(token)));
-    Group group = getGroup(invite.getGroupId());
+    String tokenHash = hash(token);
+    // Only the id: loading the invite itself this early would keep serving its state from before
+    // the wait for the lock.
+    Group group = lockGroup(found(inviteRepository.findGroupIdByTokenHash(tokenHash)));
+    GroupInvite invite = found(inviteRepository.findByTokenHash(tokenHash));
     if (isMemberOf(group, userId)) {
       return groupMapper.toDTO(group);
     }
@@ -139,13 +148,19 @@ public class GroupInviteService {
     return membershipService.addMember(group.getId(), request, invite.getCreatedBy());
   }
 
-  private static GroupInvite found(Optional<GroupInvite> invite) {
+  private static <T> T found(Optional<T> invite) {
     return invite.orElseThrow(() -> new ResourceNotFoundException("Invite link not found"));
   }
 
   private Group getGroup(Long groupId) {
     return groupRepository
         .findById(groupId)
+        .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
+  }
+
+  private Group lockGroup(Long groupId) {
+    return groupRepository
+        .findByIdWithLock(groupId)
         .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
   }
 

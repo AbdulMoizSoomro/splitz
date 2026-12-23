@@ -24,7 +24,7 @@ public interface GroupGovernance {
    * Whether this user's own place in the group lets them manage members right now. Unlike {@link
    * #assertCanManageMembers}, the caller being a global admin does not count, because the question
    * can be about someone else: an invite link is checked against its creator while a visitor opens
-   * it. Returns false when the group does not exist.
+   * it. Returns false when the group does not exist or was deleted.
    */
   boolean canManageMembers(Long groupId, Long userId);
 

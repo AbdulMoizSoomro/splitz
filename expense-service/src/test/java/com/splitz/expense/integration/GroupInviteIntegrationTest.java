@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,10 +38,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** Invite links through HTTP, security and the database together (ADR 0008). */
 @SpringBootTest
@@ -60,6 +63,7 @@ class GroupInviteIntegrationTest {
   @Autowired private GroupMemberRepository groupMemberRepository;
   @Autowired private GroupInviteRepository inviteRepository;
   @Autowired private ReplicatedUserRepository replicatedUserRepository;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   @MockBean private UserClient userClient;
 
@@ -228,7 +232,11 @@ class GroupInviteIntegrationTest {
     perform(delete("/groups/" + group.getId()), OWNER).andExpect(status().isNoContent());
 
     assertDead(token);
+    accept(token, MEMBER).andExpect(status().isGone());
+    preview(token, MEMBER).andExpect(status().isGone());
     perform(post(invitesUrl()), OWNER).andExpect(status().isNotFound());
+    perform(get(invitesUrl()), OWNER).andExpect(status().isNotFound());
+    perform(delete(invitesUrl()), OWNER).andExpect(status().isNotFound());
   }
 
   @Test
@@ -250,6 +258,130 @@ class GroupInviteIntegrationTest {
     removeMember(VISITOR, VISITOR);
 
     accept(token, VISITOR).andExpect(status().isOk());
+  }
+
+  // --- When the group changes hands ---
+
+  @Test
+  void handingTheGroupOverKeepsTheFormerOwnersLinkWhileTheyMayAddMembers() throws Exception {
+    String token = createInvite(OWNER);
+
+    transferOwnership(MEMBER, OWNER);
+    allowMembersToManageMembers(false);
+
+    // The former owner stays an admin, so the link goes on working and either of them can stop it.
+    accept(token, VISITOR).andExpect(status().isOk());
+    perform(post(invitesUrl()), OWNER).andExpect(status().isCreated());
+    perform(post(invitesUrl()), MEMBER).andExpect(status().isCreated());
+
+    // Once the new owner demotes them, their link goes with their right to add members.
+    demote(OWNER, MEMBER);
+    accept(token, OTHER_VISITOR).andExpect(status().isGone());
+    perform(post(invitesUrl()), OWNER).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void aFormerOwnersLinkDiesWhenTheyLeave() throws Exception {
+    String token = createInvite(OWNER);
+
+    transferOwnership(MEMBER, OWNER);
+    removeMember(OWNER, OWNER);
+
+    assertDead(token);
+  }
+
+  @Test
+  void someoneRemovedCannotComeBackThroughAnyEarlierLinkTheirOwnIncluded() throws Exception {
+    String own = createInvite(MEMBER);
+    String fromOwner = createInvite(OWNER);
+
+    removeMember(MEMBER, OWNER);
+
+    accept(own, MEMBER).andExpect(status().isGone());
+    accept(fromOwner, MEMBER).andExpect(status().isGone());
+    assertDead(fromOwner);
+  }
+
+  @Test
+  void aLinkWorksAgainOnceItsCreatorIsBack() throws Exception {
+    String fromMember = createInvite(MEMBER);
+    String fromOwner = createInvite(OWNER);
+    removeMember(MEMBER, MEMBER);
+    assertDead(fromMember);
+
+    accept(fromOwner, MEMBER).andExpect(status().isOk());
+
+    accept(fromMember, VISITOR).andExpect(status().isOk());
+  }
+
+  // --- When two people act at the same moment ---
+
+  @Test
+  void nobodyJoinsAGroupThatIsBeingDeleted() throws Exception {
+    String token = createInvite(OWNER);
+
+    int joined = overlapping().statusOfSecond(as(OWNER, deleteGroup()), as(VISITOR, join(token)));
+
+    assertThat(joined).isEqualTo(410);
+    assertNotAMember(VISITOR);
+  }
+
+  @Test
+  void deletingAGroupWaitsForSomeoneWhoIsJoining() throws Exception {
+    String token = createInvite(OWNER);
+
+    int deleted = overlapping().statusOfSecond(as(VISITOR, join(token)), as(OWNER, deleteGroup()));
+
+    assertThat(deleted).isEqualTo(204);
+    perform(get("/groups/" + group.getId()), VISITOR).andExpect(status().is4xxClientError());
+  }
+
+  @Test
+  void nobodyJoinsThroughALinkThatIsBeingTurnedOff() throws Exception {
+    String token = createInvite(OWNER);
+
+    int joined =
+        overlapping().statusOfSecond(as(OWNER, delete(invitesUrl())), as(VISITOR, join(token)));
+
+    assertThat(joined).isEqualTo(410);
+    assertNotAMember(VISITOR);
+  }
+
+  @Test
+  void turningLinksOffWaitsForSomeoneWhoIsJoining() throws Exception {
+    String token = createInvite(OWNER);
+
+    int turnedOff =
+        overlapping().statusOfSecond(as(VISITOR, join(token)), as(OWNER, delete(invitesUrl())));
+
+    assertThat(turnedOff).isEqualTo(204);
+    assertThat(roleOf(VISITOR)).isEqualTo(GroupRole.MEMBER);
+    accept(token, OTHER_VISITOR).andExpect(status().isGone());
+  }
+
+  @Test
+  void someoneCannotRejoinWhileTheyAreBeingRemoved() throws Exception {
+    String token = createInvite(OWNER);
+
+    int rejoined =
+        overlapping()
+            .statusOfSecond(
+                as(OWNER, delete("/groups/" + group.getId() + "/members/" + MEMBER)),
+                as(MEMBER, join(token)));
+
+    assertThat(rejoined).isEqualTo(410);
+    assertNotAMember(MEMBER);
+  }
+
+  @Test
+  void aGroupThatIsBeingDeletedGetsNoNewLink() throws Exception {
+    int created =
+        overlapping().statusOfSecond(as(OWNER, deleteGroup()), as(OWNER, post(invitesUrl())));
+
+    assertThat(created).isEqualTo(404);
+    assertThat(inviteRepository.findAll())
+        .extracting(GroupInvite::getGroupId)
+        .doesNotContain(group.getId());
   }
 
   // --- Who may handle links ---
@@ -345,8 +477,46 @@ class GroupInviteIntegrationTest {
 
   private ResultActions perform(MockHttpServletRequestBuilder request, long userId)
       throws Exception {
+    return mockMvc.perform(as(userId, request));
+  }
+
+  private MockHttpServletRequestBuilder as(long userId, MockHttpServletRequestBuilder request) {
     String token = jwtUtil.generateToken(String.valueOf(userId), userId, List.of("ROLE_USER"));
-    return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+  }
+
+  private MockHttpServletRequestBuilder join(String token) {
+    return post("/invites/" + token + "/accept");
+  }
+
+  private MockHttpServletRequestBuilder deleteGroup() {
+    return delete("/groups/" + group.getId());
+  }
+
+  private OverlappingRequests overlapping() {
+    return new OverlappingRequests(mockMvc, transactionManager);
+  }
+
+  private void assertNotAMember(long userId) {
+    assertThat(groupMemberRepository.existsByGroupIdAndUserId(group.getId(), userId)).isFalse();
+  }
+
+  private void transferOwnership(long newOwner, long actorId) throws Exception {
+    perform(
+            put("/groups/" + group.getId() + "/owner")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":" + newOwner + "}"),
+            actorId)
+        .andExpect(status().isOk());
+  }
+
+  private void demote(long userId, long actorId) throws Exception {
+    perform(
+            put("/groups/" + group.getId() + "/members/" + userId + "/role")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":\"MEMBER\"}"),
+            actorId)
+        .andExpect(status().isOk());
   }
 
   /** Gone for a signed-out visitor and for a signed-in one, and joining adds nobody. */

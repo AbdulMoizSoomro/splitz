@@ -56,7 +56,7 @@ public class GroupInviteController {
       summary = "Turn off the group's invite links",
       description = "Every link created so far stops working at once")
   public ResponseEntity<Void> revokeInvites(@PathVariable("groupId") Long groupId) {
-    inviteService.revokeInvites(groupId);
+    inviteService.revokeInvites(groupId, splitzAuthorizer.getCurrentUserId());
     return ResponseEntity.noContent().build();
   }
 
