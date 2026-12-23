@@ -14,7 +14,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { MONEY_TOLERANCE } from "./ledger";
 import { recordPayment } from "./settlement";
-import { settlementService } from "./settlementService";
+import { usePaymentRecorder } from "./usePaymentRecorder";
 import { CURRENCY_SYMBOL, formatMoney } from "../../lib/money";
 import { bindInvalidations, invalidations } from "../../lib/queryKeys";
 
@@ -41,9 +41,10 @@ export function RecordPaymentDialog({
   const isPayer = debt.from === currentUserId;
   const numAmount = parseFloat(amount) || 0;
 
+  const paymentRecorder = usePaymentRecorder();
   const mutation = useMutation({
     mutationFn: () =>
-      recordPayment(settlementService, {
+      recordPayment(paymentRecorder, {
         payerId: debt.from,
         payeeId: debt.to,
         amount: numAmount,
