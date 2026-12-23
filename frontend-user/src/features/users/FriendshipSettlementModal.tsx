@@ -95,11 +95,19 @@ const FriendshipSettlementModal: React.FC<FriendshipSettlementModalProps> = ({
 
   const paymentRecorder = usePaymentRecorder();
   const createMutation = useMutation({
-    // Identify the attempt by what was entered: an automatic allocation can change in between.
+    // Identify the attempt by what was entered, never by what the balances make of it: those can
+    // change after a lost response, and a new key could then save the same payment twice.
     mutationFn: (data: CreateSettlementRequest) =>
       paymentRecorder.createSettlement(
         data,
-        JSON.stringify({ currentUserId, friendId: friend.id, amount, type, isAllocating, allocations }),
+        JSON.stringify({
+          currentUserId,
+          friendId: friend.id,
+          amount,
+          type,
+          isAllocating,
+          typedAllocations,
+        }),
       ),
     onSuccess: () => {
       invalidations.moneyChanged(invalidate);

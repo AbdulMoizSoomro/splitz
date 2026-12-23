@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, type AxiosResponse } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settlementService, type Settlement } from "../balances/settlementService";
@@ -21,8 +21,9 @@ const refusal = (status: number, data: unknown) =>
 const groupGone = refusal(404, { detail: "Group not found" });
 
 function openDialog() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <FriendshipSettlementModal
         isOpen
         onClose={() => {}}
@@ -31,6 +32,7 @@ function openDialog() {
       />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 /** Saves, and waits until the answer has been dealt with. */
@@ -93,6 +95,28 @@ describe("FriendshipSettlementModal when a group is deleted while it is open", (
     await screen.findByText(/clears what is open/i);
 
     await save();
+    await save();
+
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+  });
+
+  it("repeats the same payment after a lost response even if a typed group is gone by then", async () => {
+    getBalance.mockResolvedValue(balanceWith(trip));
+    create
+      .mockRejectedValueOnce(new AxiosError("Network Error"))
+      .mockResolvedValue({ id: 7 } as Settlement);
+    const client = openDialog();
+    const section = await screen.findByRole("button", { name: /allocate to group debts/i });
+    fireEvent.click(section);
+    fireEvent.click(section);
+
+    await save();
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["friend-balance"] });
+      // Query results reach the components in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(getBalance).toHaveBeenCalledTimes(2);
     await save();
 
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);

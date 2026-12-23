@@ -212,7 +212,7 @@ cd frontend-user && npm ci && npm run dev
 | Suite | Command | Count |
 |-------|---------|-------|
 | Backend (all modules) | `mvn verify` | 621 tests |
-| Frontend unit | `cd frontend-user && npx vitest run` | 344 tests |
+| Frontend unit | `cd frontend-user && npx vitest run` | 345 tests |
 | End-to-end | `cd frontend-user && npx playwright test` | 65 tests |
 
 ```bash
