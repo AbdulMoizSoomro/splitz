@@ -34,10 +34,18 @@ A link therefore stops working when:
 - someone who may add members turns off the group's links, which covers all of them at once
 - its creator leaves the group or may no longer add members
 - the group is deleted
-- an admin removes someone from the group
+- someone who may remove members removes another person from the group
 
 The last rule exists because a removed person has usually seen the link and could walk back in with
 it. Leaving by yourself turns nothing off.
+
+Handing the group over (ADR 0002) turns nothing off either. The former owner stays an admin, so their
+links go on working until they are demoted while only admins may add members, or leave. The new owner
+can turn them off like anyone else who may add members.
+
+A link is judged by its creator's authority at that moment, so it is not switched off for good when that
+authority ends. If the creator gets it back within the seven days, for example by rejoining, the link
+works again. Turning links off and removing someone are permanent.
 
 A platform admin who is not in the group can turn its links off but cannot create one. The link would
 rest on a membership that does not exist.
@@ -66,8 +74,8 @@ the old message to find the group.
 
 ### Nobody has to approve a newcomer
 Letting an admin confirm each person would be stricter. It would also bring back the waiting that
-links are meant to remove. Instead, the Members tab shows who joined, and an admin can remove them,
-which turns off the link they came through as well.
+links are meant to remove. Instead, the Members tab shows who joined, and whoever may remove members
+can remove them, which turns off the link they came through as well.
 
 ### An account is required
 Expenses, payments and the ledger all key on a user id, so a guest without an account would still need
@@ -80,8 +88,10 @@ for acting on a guest's behalf, so it should be its own decision.
 - **A forwarded link admits strangers** while it works, and they see the group's whole history.
 - **The token is part of the page address** (`/join/:token`), so it reaches browser histories and
   server access logs. Expiry and turning links off limit what it is worth there.
-- **Accepting locks the invite row.** A double click adds the person once. Turning links off waits for
-  a join in progress and stops every later one.
+- **Accepting locks the group row first**, with `GroupRepository.findByIdWithLock` (ADR 0002), and
+  looks at the link and the members only afterwards. Creating a link and turning links off do the same.
+  Group deletion, removals, role changes and settings changes already take that lock, so a join is
+  either finished before them or refused after them. A double click adds the person once.
 - **The inviter's name comes from the local user replica.** A signed-out visitor has no token with
   which `user-service` could be asked. Creating a link makes sure the replica exists, and the page
   leaves the name out if it does not.

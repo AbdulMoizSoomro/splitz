@@ -239,9 +239,9 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 621 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 345 |
-| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 65 |
+| Backend (all modules) | `mvn verify` | 686 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 366 |
+| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 67 |
 
 When running backend tests, filter the output to keep it readable:
 
@@ -284,6 +284,8 @@ push to `main` skips the chain for docs-only changes (`**/*.md`, `docs/**`).
   pending settlement.
 - **Group money lock** — call `GroupRepository.lockForMoneyChange` before checking or writing anything
   that adds or changes an expense or payment in a group (ADR 0002).
+- **Joining by link locks the group first** — read the invite and the members only after
+  `GroupRepository.findByIdWithLock`, or a join can overlap with the group being deleted (ADR 0008).
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.
