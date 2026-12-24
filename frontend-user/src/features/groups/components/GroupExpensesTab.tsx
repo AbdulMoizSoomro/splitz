@@ -11,12 +11,14 @@ import type { Category } from "../../expenses/categoryService";
 import type { GroupGovernance } from "../membershipGating";
 import { formatMonth } from "../../../lib/dates";
 import { formatMoney } from "../../../lib/money";
+import { CopyInviteLink } from "./CopyInviteLink";
 import { ExpenseRow } from "./ExpenseRow";
 
 /** Below this many expenses, reading the list is quicker than searching it. */
 const SEARCH_FROM = 6;
 
 interface GroupExpensesTabProps {
+  groupId: number;
   sortedExpenses: Expense[];
   isExpensesLoading: boolean;
   isExpensesError: boolean;
@@ -31,6 +33,7 @@ interface GroupExpensesTabProps {
 }
 
 export function GroupExpensesTab({
+  groupId,
   sortedExpenses,
   isExpensesLoading,
   isExpensesError,
@@ -95,10 +98,13 @@ export function GroupExpensesTab({
           icon={Receipt}
           title="No expenses yet"
           action={
-            <Button variant="outline" onClick={onAddExpense}>
-              <Plus aria-hidden />
-              Add expense
-            </Button>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button variant="outline" onClick={onAddExpense}>
+                <Plus aria-hidden />
+                Add expense
+              </Button>
+              {governance.canManageMembers && <CopyInviteLink groupId={groupId} />}
+            </div>
           }
         >
           Add the first thing someone paid for, and Splitz keeps track of who owes what.

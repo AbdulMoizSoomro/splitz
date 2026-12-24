@@ -26,6 +26,23 @@ export interface CreateGroupRequest {
   memberUserIds?: number[];
 }
 
+export interface CreatedInvite {
+  token: string;
+  expiresAt: string;
+}
+
+export interface GroupInvite {
+  createdBy: number;
+  expiresAt: string;
+}
+
+export interface InvitePreview {
+  groupName: string;
+  invitedBy: string | null;
+  /** Set only when the visitor is in the group already. */
+  joinedGroupId: number | null;
+}
+
 export interface AddMemberRequest {
   userId: number;
   role?: GroupRole;

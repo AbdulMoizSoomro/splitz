@@ -29,6 +29,8 @@ export const queryKeys = {
   groupBalances: (groupId: Id) => ["group-balances", groupId] as const,
   groupSettlements: (groupId: Id) => ["group-settlements", groupId] as const,
   groupActivity: (groupId: Id) => ["group-activity", groupId] as const,
+  groupInvites: (groupId: Id) => ["group-invites", groupId] as const,
+  invitePreview: (token: string) => ["invite-preview", token] as const,
   expenses: (groupId: Id) => ["expenses", groupId] as const,
   categories: () => ["categories"] as const,
 

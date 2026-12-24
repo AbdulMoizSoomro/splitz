@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -71,6 +73,23 @@ class SharedSecurityAuthorizerTest {
   void getCurrentUserId_ShouldThrowAccessDeniedException_WhenInvalidUserIdFormat() {
     setupAuthentication("abc", List.of("ROLE_USER"));
     assertThrows(AccessDeniedException.class, () -> authorizer.getCurrentUserId());
+  }
+
+  @Test
+  void resolveCurrentUserId_ShouldReturnUserId_WhenAuthenticated() {
+    setupAuthentication("123", List.of("ROLE_USER"));
+    assertEquals(Optional.of(123L), authorizer.resolveCurrentUserId());
+  }
+
+  @Test
+  void resolveCurrentUserId_ShouldBeEmpty_ForASignedOutVisitor() {
+    assertEquals(Optional.empty(), authorizer.resolveCurrentUserId());
+
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new AnonymousAuthenticationToken(
+                "key", "anonymousUser", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+    assertEquals(Optional.empty(), authorizer.resolveCurrentUserId());
   }
 
   private void setupAuthentication(String userId, List<String> roles) {

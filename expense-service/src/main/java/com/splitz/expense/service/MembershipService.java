@@ -13,8 +13,10 @@ import com.splitz.expense.mapper.GroupMapper;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupRole;
+import com.splitz.expense.repository.GroupInviteRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +38,7 @@ public class MembershipService {
 
   private final GroupRepository groupRepository;
   private final GroupMemberRepository groupMemberRepository;
+  private final GroupInviteRepository groupInviteRepository;
   private final GroupMapper groupMapper;
   private final UserClient userClient;
   private final GroupGovernance groupGovernance;
@@ -167,6 +170,12 @@ public class MembershipService {
     GroupMember member = getMember(groupId, memberUserId);
     group.removeMember(member);
     groupMemberRepository.delete(member);
+
+    // Whoever is removed has usually seen the group's invite link and could walk back in with it.
+    // Someone who leaves by themselves may come back, so their leaving turns nothing off.
+    if (!memberUserId.equals(userId)) {
+      groupInviteRepository.revokeAll(groupId, Instant.now());
+    }
   }
 
   /**

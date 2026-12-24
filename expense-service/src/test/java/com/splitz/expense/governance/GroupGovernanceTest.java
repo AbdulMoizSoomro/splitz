@@ -194,6 +194,48 @@ class GroupGovernanceTest {
     assertDoesNotThrow(() -> groupGovernance.assertCanManageMembers(1L, 100L));
   }
 
+  // canManageMembers applies the same rule to one user's own standing, whoever is asking.
+
+  @Test
+  void canManageMembers_FollowsRoleOwnershipAndSetting() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 100L)).thenReturn(Optional.of(member));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 200L)).thenReturn(Optional.of(admin));
+
+    assertTrue(groupGovernance.canManageMembers(1L, 100L));
+
+    group.setAllowMembersToManageMembers(false);
+    assertFalse(groupGovernance.canManageMembers(1L, 100L));
+    assertTrue(groupGovernance.canManageMembers(1L, 200L));
+
+    group.setCreatedBy(100L);
+    assertTrue(groupGovernance.canManageMembers(1L, 100L));
+  }
+
+  @Test
+  void canManageMembers_WhenUserIsNotInTheGroup_ShouldBeFalseEvenForAGlobalAdminCaller() {
+    lenient().when(splitzAuthorizer.isAdmin()).thenReturn(true);
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 999L)).thenReturn(Optional.empty());
+
+    assertFalse(groupGovernance.canManageMembers(1L, 999L));
+  }
+
+  @Test
+  void canManageMembers_WhenGroupNotFound_ShouldBeFalse() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.empty());
+
+    assertFalse(groupGovernance.canManageMembers(1L, 100L));
+  }
+
+  @Test
+  void canManageMembers_WhenGroupWasDeleted_ShouldBeFalse() {
+    group.setActive(false);
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+
+    assertFalse(groupGovernance.canManageMembers(1L, 100L));
+  }
+
   // --- Slice 3: Expense Editing policy (assertCanEditExpense) ---
 
   @Test

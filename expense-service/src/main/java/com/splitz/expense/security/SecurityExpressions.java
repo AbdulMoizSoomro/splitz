@@ -42,4 +42,14 @@ public class SecurityExpressions {
       return false;
     }
   }
+
+  public boolean canManageMembers(Long groupId) {
+    try {
+      Long currentUserId = splitzAuthorizer.getCurrentUserId();
+      groupGovernance.assertCanManageMembers(groupId, currentUserId);
+      return true;
+    } catch (AccessDeniedException | UnauthorizedException e) {
+      return false;
+    }
+  }
 }

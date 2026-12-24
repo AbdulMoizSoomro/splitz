@@ -23,6 +23,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
   const [isSelfDemoteModalOpen, setIsSelfDemoteModalOpen] = useState(false);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingGroupAction | null>(null);
+  const [membersRemoved, setMembersRemoved] = useState(0);
 
   const {
     data: loadedGroup,
@@ -59,6 +60,10 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     queryClient.invalidateQueries({ queryKey: queryKeys.group(groupId) });
     queryClient.invalidateQueries({ queryKey: queryKeys.groups() });
   };
+
+  /** Which links work depends on who may add members, and removing someone turns all of them off. */
+  const refreshInvites = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.groupInvites(groupId) });
 
   /** After a refusal: what the screen allowed was out of date, so load what the rules go by. */
   const refreshRules = () => {
@@ -117,6 +122,8 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     mutationFn: (userId: number) => groupService.removeMember(groupId, userId),
     onSuccess: (_, userId) => {
       refreshRules();
+      refreshInvites();
+      setMembersRemoved((count) => count + 1);
       toast.success(`${nameOf(userId)} was removed from the group`);
       setPendingAction(null);
     },
@@ -145,6 +152,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     }) => groupService.updateMemberRole(groupId, userId, role),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.group(groupId) });
+      refreshInvites();
       toast.success("Role updated successfully");
       if (
         variables.userId === Number(currentUserId) &&
@@ -164,6 +172,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
       groupService.updateGroup(groupId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.group(groupId) });
+      refreshInvites();
       toast.success("Group settings updated");
     },
     onError: () => {
@@ -202,6 +211,7 @@ export function useGroupMembership(groupId: number, currentUserId?: number) {
     setIsAddMemberModalOpen,
     pendingAction,
     setPendingAction,
+    membersRemoved,
     handleRoleUpdate,
     confirmSelfDemote,
     leaveMutation,

@@ -38,6 +38,17 @@ public class GlobalExceptionHandler {
     return problem;
   }
 
+  @ExceptionHandler(InactiveInviteException.class)
+  public ProblemDetail handleInactiveInviteException(
+      InactiveInviteException ex, HttpServletRequest request) {
+    ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.GONE);
+    problem.setTitle("Invite Link No Longer Works");
+    problem.setDetail(ex.getMessage());
+    problem.setType(Objects.requireNonNull(create("https://example.com/errors/inactive-invite")));
+    problem.setInstance(Objects.requireNonNull(create(request.getRequestURI())));
+    return problem;
+  }
+
   @ExceptionHandler(AccessDeniedException.class)
   public ProblemDetail handleAccessDeniedException(
       AccessDeniedException ex, HttpServletRequest request) {

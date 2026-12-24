@@ -75,6 +75,7 @@ export function useGroupDetailsSession() {
     confirmDeleteExpense: expenses.confirmDeleteExpense,
     pendingAction: membership.pendingAction,
     setPendingAction: membership.setPendingAction,
+    membersRemoved: membership.membersRemoved,
     handleRoleUpdate: membership.handleRoleUpdate,
     confirmSelfDemote: membership.confirmSelfDemote,
     leaveMutation: membership.leaveMutation,
