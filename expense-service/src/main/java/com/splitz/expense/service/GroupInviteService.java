@@ -27,10 +27,14 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 /**
@@ -58,12 +62,17 @@ public class GroupInviteService {
   private final MembershipService membershipService;
   private final GroupMapper groupMapper;
   private final UserClient userClient;
+  private final PlatformTransactionManager transactionManager;
 
+  @Transactional(propagation = Propagation.SUPPORTS)
   public CreatedGroupInviteDTO createInvite(Long groupId, Long userId) {
     // Makes sure the inviter's name is known here. A signed-out visitor has no token with which
-    // user-service could be asked for it later. Done first, so the group is not locked meanwhile.
+    // user-service could be asked for it later.
     userClient.getUserById(userId);
+    return inTransaction(() -> saveInvite(groupId, userId));
+  }
 
+  private CreatedGroupInviteDTO saveInvite(Long groupId, Long userId) {
     if (!lockGroup(groupId).isActive()) {
       throw new ResourceNotFoundException("Group not found");
     }
@@ -130,12 +139,24 @@ public class GroupInviteService {
    * <p>Locks the group before it looks at the link or the members. Deleting the group, removing
    * someone, changing who may add members and turning links off all take the same lock, so none of
    * them can happen between the checks here and the visitor becoming a member.
+   *
+   * <p>Every change to the group's money waits for that lock too, so user-service must not be asked
+   * about the visitor while it is held. Someone who has just registered may not be known here yet;
+   * looking them up first keeps a local copy, which is what adding them then finds.
    */
+  @Transactional(propagation = Propagation.SUPPORTS)
   public GroupDTO acceptInvite(String token, Long userId) {
     String tokenHash = hash(token);
-    // Only the id: loading the invite itself this early would keep serving its state from before
-    // the wait for the lock.
-    Group group = lockGroup(found(inviteRepository.findGroupIdByTokenHash(tokenHash)));
+    Long groupId = found(inviteRepository.findGroupIdByTokenHash(tokenHash));
+    // Members do not need the lookup, so a link still leads them back while user-service is down.
+    if (!groupGovernance.isMember(groupId, userId) && userClient.getUserById(userId).isEmpty()) {
+      throw new ResourceNotFoundException("User not found with id: " + userId);
+    }
+    return inTransaction(() -> join(groupId, tokenHash, userId));
+  }
+
+  private GroupDTO join(Long groupId, String tokenHash, Long userId) {
+    Group group = lockGroup(groupId);
     GroupInvite invite = found(inviteRepository.findByTokenHash(tokenHash));
     if (isMemberOf(group, userId)) {
       return groupMapper.toDTO(group);
@@ -146,6 +167,15 @@ public class GroupInviteService {
     request.setUserId(userId);
     request.setRole(GroupRole.MEMBER);
     return membershipService.addMember(group.getId(), request, invite.getCreatedBy());
+  }
+
+  /**
+   * Starts the transaction only after user-service has been asked. The local copy of the user is
+   * then already committed, so two requests that both saved one, or the registration event arriving
+   * meanwhile, cannot make this change fail.
+   */
+  private <T> T inTransaction(Supplier<T> change) {
+    return new TransactionTemplate(transactionManager).execute(status -> change.get());
   }
 
   private static <T> T found(Optional<T> invite) {

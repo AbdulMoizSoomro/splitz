@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.splitz.expense.client.UserClient;
+import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupInvite;
 import com.splitz.expense.model.GroupMember;
@@ -25,6 +26,7 @@ import com.splitz.expense.repository.ReplicatedUserRepository;
 import com.splitz.security.JwtUtil;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -72,6 +74,7 @@ class GroupInviteIntegrationTest {
   @BeforeEach
   void setUp() {
     when(userClient.existsById(anyLong())).thenReturn(true);
+    when(userClient.getUserById(anyLong())).thenReturn(Optional.of(new UserResponse()));
     replicatedUserRepository.save(
         ReplicatedUser.builder()
             .userId(OWNER)

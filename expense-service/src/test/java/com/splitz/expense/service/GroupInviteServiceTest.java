@@ -16,6 +16,7 @@ import com.splitz.expense.dto.CreatedGroupInviteDTO;
 import com.splitz.expense.dto.GroupDTO;
 import com.splitz.expense.dto.GroupInviteDTO;
 import com.splitz.expense.dto.GroupInvitePreviewDTO;
+import com.splitz.expense.dto.UserResponse;
 import com.splitz.expense.exception.InactiveInviteException;
 import com.splitz.expense.exception.ResourceNotFoundException;
 import com.splitz.expense.exception.UnauthorizedException;
@@ -44,6 +45,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class GroupInviteServiceTest {
@@ -60,6 +62,7 @@ class GroupInviteServiceTest {
   @Mock private MembershipService membershipService;
   @Mock private GroupMapper groupMapper;
   @Mock private UserClient userClient;
+  @Mock private PlatformTransactionManager transactionManager;
 
   @InjectMocks private GroupInviteService inviteService;
 
@@ -79,6 +82,7 @@ class GroupInviteServiceTest {
     lenient().when(groupRepository.findById(GROUP)).thenReturn(Optional.of(group));
     lenient().when(groupRepository.findByIdWithLock(GROUP)).thenReturn(Optional.of(group));
     lenient().when(groupGovernance.canManageMembers(GROUP, INVITER)).thenReturn(true);
+    lenient().when(userClient.getUserById(VISITOR)).thenReturn(Optional.of(new UserResponse()));
     lenient().when(inviteRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invite));
     lenient()
         .when(inviteRepository.findGroupIdByTokenHash(anyString()))

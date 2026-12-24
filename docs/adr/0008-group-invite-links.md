@@ -92,6 +92,9 @@ for acting on a guest's behalf, so it should be its own decision.
   looks at the link and the members only afterwards. Creating a link and turning links off do the same.
   Group deletion, removals, role changes and settings changes already take that lock, so a join is
   either finished before them or refused after them. A double click adds the person once.
+- **`user-service` is asked about a newcomer before that lock is taken.** Every expense and payment in the
+  group waits for the lock, so a slow answer must not hold it. The answer is kept in the local replica,
+  committed before the join begins.
 - **The inviter's name comes from the local user replica.** A signed-out visitor has no token with
   which `user-service` could be asked. Creating a link makes sure the replica exists, and the page
   leaves the name out if it does not.
