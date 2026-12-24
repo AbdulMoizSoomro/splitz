@@ -17,6 +17,7 @@ import { Toaster } from "@/components/ui/sonner";
 const Dashboard = lazy(() => import("./features/dashboard/Dashboard"));
 const GroupsPage = lazy(() => import("./features/groups/GroupsPage"));
 const GroupDetails = lazy(() => import("./features/groups/GroupDetails"));
+const JoinGroupPage = lazy(() => import("./features/groups/JoinGroupPage"));
 const FriendsPage = lazy(() => import("./features/users/FriendsPage"));
 const FriendDetailPage = lazy(() => import("./features/users/FriendDetailPage"));
 const ActivityPage = lazy(() => import("./features/activity/ActivityPage"));
@@ -30,6 +31,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/join/:token" element={<JoinGroupPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/friends" element={<FriendsPage />} />

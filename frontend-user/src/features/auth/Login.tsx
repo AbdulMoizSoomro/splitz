@@ -18,11 +18,11 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { isAxiosError } from "../../lib/axios";
+import type { AuthRouteState } from "./authRouteState";
 import { authService } from "./authService";
 
 const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
-  /** Set by the register page, which sends new users here to sign in. */
-  const registeredAs = (useLocation().state as { registeredAs?: string } | null)?.registeredAs;
+  const { registeredAs, returnTo } = (useLocation().state as AuthRouteState | null) ?? {};
   const [username, setUsername] = useState(registeredAs ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -49,7 +49,7 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
 
     try {
       await authService.login(username, password);
-      navigate("/");
+      navigate(returnTo ?? "/");
     } catch (err) {
       let message = "Failed to login. Please check your credentials.";
       if (isAxiosError(err) && err.response?.data) {
@@ -141,7 +141,7 @@ const Login = ({ className, ...props }: React.ComponentProps<"div">) => {
                 </Button>
                 <div className="text-center text-sm text-muted-foreground mt-4">
                   Don&apos;t have an account?{" "}
-                  <Link to="/register" className="font-medium text-brand hover:underline">
+                  <Link to="/register" state={{ returnTo }} className="font-medium text-brand hover:underline">
                     Register here
                   </Link>
                 </div>

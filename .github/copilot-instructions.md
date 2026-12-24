@@ -43,6 +43,7 @@ Read the relevant ADR before touching these areas:
 | [0004](../docs/adr/0004-payment-request-idempotency.md) | Payment request keys, so a retry cannot record a payment twice |
 | [0005](../docs/adr/0005-httponly-cookie-auth-and-csrf.md) | JWT in an HttpOnly cookie, and the CSRF rule that protects it |
 | [0006](../docs/adr/0006-debt-simplification-stays-within-one-group.md) | Debt simplification stays within one group |
+| [0008](../docs/adr/0008-group-invite-links.md) | Invite links: who may create one, when it stops working, what it shows |
 
 ---
 
@@ -74,6 +75,7 @@ rule, find whether a seam already owns it:
 | Seam | Owns |
 |------|------|
 | `governance.GroupGovernance` | Membership authority, ownership, group deletion and the Settled Membership Invariant |
+| `service.GroupInviteService` | Invite links: lifetime, turning them off, what a visitor sees |
 | `calculator.ExpenseSplitEngine` | Split maths for all five split types, remainder distribution |
 | `balance.FinancialLedgerEngine` | Ledger aggregation, pushed down to the database |
 | `netting.DebtNettingEngine` | Greedy net-balance matching for the Suggested Settlement Plan |
@@ -113,8 +115,8 @@ via `@security`:
 
 - `@security.isSelfOrAdmin(#userId)` — identity-based ownership
 - `@security.isAdmin()` — role check
-- `@security.isGroupMember(#groupId)` / `@security.isGroupAdmin(#groupId)` — resource-based, backed
-  by `GroupGovernance`
+- `@security.isGroupMember(#groupId)` / `@security.isGroupAdmin(#groupId)` /
+  `@security.canManageMembers(#groupId)` — resource-based, backed by `GroupGovernance`
 
 **`isOwnerOrAdmin()` no longer exists.** Do not reintroduce it, and do not copy security expressions
 between services — both services already depend on `common-security`.
@@ -186,9 +188,9 @@ Never hardcode environment-specific values in code.
 Flyway migrations in `{service}/src/main/resources/db/migration/`:
 
 - `user-service` — `V1`–`V6` (roles, users, users_roles, seed, friendship, outbox)
-- `expense-service` — `V1`–`V23` (categories, groups, expenses, splits, settlements, activity log,
-  payments unification, replicated tables, simplification, user simplification preferences, payment
-  request keys, retired cross-group scope)
+- `expense-service` — `V1`–`V23` and `V25` (categories, groups, expenses, splits, settlements,
+  activity log, payments unification, replicated tables, simplification, user simplification
+  preferences, payment request keys, retired cross-group scope, invite links)
 
 **Never modify an applied migration. Add a new one.** `expense-service` carries a `V1__baseline.sql`
 alongside its numbered migrations — leave it in place.
@@ -237,9 +239,9 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 621 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 345 |
-| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 65 |
+| Backend (all modules) | `mvn verify` | 690 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 366 |
+| End-to-end | `cd frontend-user && npx playwright test --workers=1` | 67 |
 
 When running backend tests, filter the output to keep it readable:
 
@@ -282,6 +284,8 @@ push to `main` skips the chain for docs-only changes (`**/*.md`, `docs/**`).
   pending settlement.
 - **Group money lock** — call `GroupRepository.lockForMoneyChange` before checking or writing anything
   that adds or changes an expense or payment in a group (ADR 0002).
+- **Joining by link locks the group first** — read the invite and the members only after
+  `GroupRepository.findByIdWithLock`, or a join can overlap with the group being deleted (ADR 0008).
 - **Account-level opt-out is a hard override** — a group's configuration can never weaken consent a
   user already gave (ADR 0003).
 - **Simplification is read-only** — never mutate expenses or splits while computing a plan.

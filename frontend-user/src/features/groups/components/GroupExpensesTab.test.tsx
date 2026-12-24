@@ -32,6 +32,7 @@ function renderTab() {
   render(
     <Tabs value="expenses">
       <GroupExpensesTab
+        groupId={1}
         sortedExpenses={expenses}
         isExpensesLoading={false}
         isExpensesError={false}

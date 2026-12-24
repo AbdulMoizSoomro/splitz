@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -42,6 +43,9 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(
                         "/actuator/**", "/h2-console/**", "/swagger-ui/**", "/v3/api-docs/**")
+                    .permitAll()
+                    // What an invite link leads to. Joining through it still needs an account.
+                    .requestMatchers(HttpMethod.GET, "/invites/*")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

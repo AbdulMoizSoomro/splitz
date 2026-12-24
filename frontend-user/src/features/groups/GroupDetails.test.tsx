@@ -10,6 +10,7 @@ import { cleanup } from "@testing-library/react";
 import { AxiosError, type AxiosResponse } from "axios";
 import GroupDetails from "./GroupDetails";
 import { groupService } from "./groupService";
+import { inviteService } from "./inviteService";
 import { friendService } from "../users/friendService";
 import { userService } from "../users/userService";
 import { settlementService } from "../balances/settlementService";
@@ -22,6 +23,7 @@ import type { Group, GroupBalanceResponse } from "../../types/group";
 let queryClient: QueryClient;
 
 vi.mock("./groupService");
+vi.mock("./inviteService");
 vi.mock("../users/friendService");
 vi.mock("../users/userService");
 vi.mock("../balances/settlementService");
@@ -95,6 +97,7 @@ describe("GroupDetails", () => {
     vi.mocked(expenseService.getGroupExpenses).mockResolvedValue([]);
     vi.mocked(categoryService.getCategories).mockResolvedValue([]);
     vi.mocked(groupService.getGroupActivity).mockResolvedValue([]);
+    vi.mocked(inviteService.getLiveInvites).mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -117,6 +120,40 @@ describe("GroupDetails", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Test Group")[0]).toBeInTheDocument();
       expect(screen.getByText("Test Description")).toBeInTheDocument();
+    });
+  });
+
+  describe("invite links", () => {
+    const renderAt = (url: string) =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/groups/:id" element={<GroupDetails />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+    it.each(["/groups/1", "/groups/1?tab=members"])("are offered on %s", async (url) => {
+      renderAt(url);
+      expect(await screen.findByRole("button", { name: "Copy invite link" })).toBeInTheDocument();
+    });
+
+    it.each([
+      ["/groups/1", "No expenses yet"],
+      ["/groups/1?tab=members", "Leave Group"],
+    ])("are not offered on %s to someone who may not add members", async (url, shown) => {
+      vi.mocked(groupService.getGroup).mockResolvedValue({
+        ...mockGroup,
+        createdBy: 2,
+        allowMembersToManageMembers: false,
+        members: [{ id: 1, userId: 1, role: "MEMBER", joinedAt: "2025-01-01T10:00:00Z" }],
+      });
+      renderAt(url);
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Copy invite link" })).not.toBeInTheDocument();
+      expect(inviteService.getLiveInvites).not.toHaveBeenCalled();
     });
   });
 
@@ -674,6 +711,32 @@ describe("GroupDetails", () => {
       fireEvent.click(remove);
 
       await waitFor(() => expect(groupService.removeMember).toHaveBeenCalledWith(1, 3));
+    });
+
+    it("stops showing an invite link that a removal has turned off", async () => {
+      vi.mocked(groupService.removeMember).mockResolvedValue();
+      const live = { createdBy: 1, expiresAt: "2099-01-05T12:00:00Z" };
+      vi.mocked(inviteService.getLiveInvites).mockResolvedValue([live]);
+      vi.mocked(inviteService.createInvite).mockResolvedValue({
+        token: "secret",
+        expiresAt: live.expiresAt,
+      });
+      await openMembers(sharedGroup);
+      fireEvent.click(await screen.findByRole("button", { name: "Copy invite link" }));
+      await screen.findByLabelText("Invite link");
+      expect(await screen.findByText(/1 link works right now/)).toBeInTheDocument();
+
+      await openMenuOf("Member User");
+      fireEvent.click(screen.getByText("Remove from group"));
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(/invite links sent so far stop working/i)).toBeInTheDocument();
+      const remove = within(dialog).getByRole("button", { name: "Remove" });
+      await waitFor(() => expect(remove).toBeEnabled());
+      vi.mocked(inviteService.getLiveInvites).mockResolvedValue([]);
+      fireEvent.click(remove);
+
+      await waitFor(() => expect(screen.queryByLabelText("Invite link")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/right now/)).not.toBeInTheDocument());
     });
 
     it.each([

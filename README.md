@@ -36,6 +36,8 @@ Read `CONTEXT.md` before changing behaviour. Terms like *Temp Friend*, *Settleme
 ### Groups & membership
 - Group creation, update and deletion
 - Membership lifecycle with role management (`OWNER` / `ADMIN` / `MEMBER`)
+- **Invite links**: anyone with a group's link can join it for seven days, without being looked up by
+  username first (see [ADR 0008](./docs/adr/0008-group-invite-links.md))
 - Governance: only an `OWNER` can demote an `ADMIN`; `ADMIN`s hold peer-removal authority; the owner
   is untouchable, but can hand the group to another member
 - **Settled Membership Invariant** — a user cannot leave while holding a non-zero balance or a pending
@@ -255,10 +257,10 @@ Four jobs, in dependency order:
 
 Base URLs: `http://localhost:8080` (user) · `http://localhost:8081` (expense).
 
-All endpoints except registration, login and logout require authentication. Login sets the JWT in
-the `HttpOnly` `splitz_token` cookie and returns no body. Browsers send that cookie automatically.
-Other clients can read the token from the `Set-Cookie` header and send it as
-`Authorization: Bearer <token>` instead.
+All endpoints except registration, login, logout and the preview of an invite link require
+authentication. Login sets the JWT in the `HttpOnly` `splitz_token` cookie and returns no body.
+Browsers send that cookie automatically. Other clients can read the token from the `Set-Cookie`
+header and send it as `Authorization: Bearer <token>` instead.
 
 Any `POST`, `PUT` or `DELETE` authenticated by the cookie must also send
 `X-Requested-With: XMLHttpRequest`, or it is rejected with 403. This is the CSRF defence, together
@@ -300,6 +302,9 @@ with `SameSite=Strict` on the cookie. Requests authenticated by a bearer token a
 | PUT | `/groups/{groupId}/members/{userId}/role` | Owner / ADMIN |
 | DELETE | `/groups/{groupId}/members/{userId}` | Self / Admin (members per governance) |
 | PUT | `/groups/{groupId}/owner` | Owner |
+| GET · POST · DELETE | `/groups/{groupId}/invites` | Admin (per governance) |
+| GET | `/invites/{token}` | Public; the group's name and who invited, 410 once the link is dead |
+| POST | `/invites/{token}/accept` | Authenticated |
 
 ### Expenses — `expense-service`
 

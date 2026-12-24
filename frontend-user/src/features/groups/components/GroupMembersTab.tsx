@@ -12,6 +12,7 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { UserPlus, MoreVertical, LogOut, Trash2 } from "lucide-react";
 import { PersonAvatar } from "@/components/person-avatar";
+import { InviteLinkCard } from "./InviteLinkCard";
 import { formatMoney } from "../../../lib/money";
 import type { Group } from "../../../types/group";
 import type { GroupGovernance } from "../membershipGating";
@@ -32,6 +33,8 @@ interface GroupMembersTabProps {
   onRoleUpdate: (userId: number, role: "ADMIN" | "MEMBER") => void;
   onOpenLeaveModal: () => void;
   onRequestAction: (action: PendingGroupAction) => void;
+  /** How many people this user has removed since opening the page. */
+  membersRemoved: number;
   updateRoleMutationPending: boolean;
   updateGroupMutation: UseMutationResult<
     Group,
@@ -52,6 +55,7 @@ export function GroupMembersTab({
   onRoleUpdate,
   onOpenLeaveModal,
   onRequestAction,
+  membersRemoved,
   updateRoleMutationPending,
   updateGroupMutation,
 }: GroupMembersTabProps) {
@@ -227,6 +231,9 @@ export function GroupMembersTab({
           </div>
         </CardContent>
       </Card>
+
+      {/* Removing someone turns the group's links off, so a link still on screen has to go too. */}
+      {governance.canManageMembers && <InviteLinkCard key={membersRemoved} groupId={group.id} />}
 
       {currentUserRole === "OWNER" && (
         <Card>

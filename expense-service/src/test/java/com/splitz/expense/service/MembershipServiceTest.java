@@ -3,6 +3,7 @@ package com.splitz.expense.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.splitz.expense.client.UserClient;
@@ -17,6 +18,7 @@ import com.splitz.expense.mapper.GroupMapper;
 import com.splitz.expense.model.Group;
 import com.splitz.expense.model.GroupMember;
 import com.splitz.expense.model.GroupRole;
+import com.splitz.expense.repository.GroupInviteRepository;
 import com.splitz.expense.repository.GroupMemberRepository;
 import com.splitz.expense.repository.GroupRepository;
 import java.util.*;
@@ -32,6 +34,7 @@ class MembershipServiceTest {
 
   @Mock private GroupRepository groupRepository;
   @Mock private GroupMemberRepository groupMemberRepository;
+  @Mock private GroupInviteRepository groupInviteRepository;
   @Mock private GroupMapper groupMapper;
   @Mock private UserClient userClient;
   @Mock private GroupGovernance groupGovernance;
@@ -130,6 +133,29 @@ class MembershipServiceTest {
     membershipService.removeMember(10L, 2L, 1L);
 
     verify(groupMemberRepository).delete(adminMember);
+  }
+
+  @Test
+  void removeMember_BySomeoneElse_TurnsOffTheGroupsInviteLinks() {
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(10L, 3L))
+        .thenReturn(Optional.of(standardMember));
+
+    membershipService.removeMember(10L, 3L, 1L);
+
+    verify(groupInviteRepository).revokeAll(eq(10L), any());
+  }
+
+  @Test
+  void removeMember_WhenLeavingByThemselves_KeepsTheGroupsInviteLinks() {
+    when(groupRepository.findByIdWithLock(10L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(10L, 3L))
+        .thenReturn(Optional.of(standardMember));
+
+    membershipService.removeMember(10L, 3L, 3L);
+
+    verify(groupMemberRepository).delete(standardMember);
+    verifyNoInteractions(groupInviteRepository);
   }
 
   @Test
