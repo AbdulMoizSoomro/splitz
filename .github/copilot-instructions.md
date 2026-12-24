@@ -239,8 +239,8 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 690 |
-| Frontend unit | `cd frontend-user && npx vitest run` | 366 |
+| Backend (all modules) | `mvn verify` | 701 |
+| Frontend unit | `cd frontend-user && npx vitest run` | 367 |
 | End-to-end | `cd frontend-user && npx playwright test --workers=1` | 67 |
 
 When running backend tests, filter the output to keep it readable:

@@ -109,6 +109,20 @@ public class GlobalExceptionHandler {
     return problem;
   }
 
+  @ExceptionHandler(UserServiceUnavailableException.class)
+  public ProblemDetail handleUserServiceUnavailableException(
+      UserServiceUnavailableException ex, HttpServletRequest request) {
+    // The cause names the internal URL, so it goes to the log and never into the response.
+    log.warn("user-service unavailable during request {}", request.getRequestURI(), ex);
+    ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    problem.setTitle("User Service Unavailable");
+    problem.setDetail(ex.getMessage());
+    problem.setType(
+        Objects.requireNonNull(create("https://example.com/errors/user-service-unavailable")));
+    problem.setInstance(Objects.requireNonNull(create(request.getRequestURI())));
+    return problem;
+  }
+
   @ExceptionHandler(Exception.class)
   public ProblemDetail handleGlobalException(Exception ex, HttpServletRequest request) {
     log.error(

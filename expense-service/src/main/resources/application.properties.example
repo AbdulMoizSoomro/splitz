@@ -19,3 +19,6 @@ spring.flyway.locations=classpath:db/migration
 
 # Service URLs
 services.user-service.url=http://localhost:8080
+# How long to wait for user-service to accept a connection, and then for each read of its answer
+services.user-service.connect-timeout=2s
+services.user-service.read-timeout=5s

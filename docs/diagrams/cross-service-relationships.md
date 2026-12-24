@@ -51,6 +51,8 @@ The `RestClientUserClient` is the concrete implementation that uses Spring's `Re
 - `GET /users/{id}`: To fetch detailed information for a single user.
 - `GET /users/bulk`: To fetch information for multiple users simultaneously (used for balancing and group member lists).
 
+Both calls, and the friends lookup, stop waiting after `services.user-service.connect-timeout` (2s) and `services.user-service.read-timeout` (5s). If `user-service` cannot be reached or does not answer in time, the Expense Service responds with a 503 problem detail.
+
 ### Security & Propagation
 
 All cross-service calls are authenticated. The `RestClient` in the Expense Service is configured to propagate the current user's JWT token to the User Service, ensuring that the request is authorized and the context is preserved.
