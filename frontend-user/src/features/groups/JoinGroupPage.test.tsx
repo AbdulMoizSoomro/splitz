@@ -159,6 +159,22 @@ describe("JoinGroupPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("lets the visitor try again when the server is unavailable for a moment", async () => {
+    signedIn = true;
+    openLink();
+    await screen.findByRole("button", { name: "Join group" });
+    link.status = 503;
+    await press("Join group");
+    await waitFor(() => expect(requests).toContain("POST /invites/secret/accept"));
+    // Still the invitation, not "this link isn't valid": the button is the way to try again.
+    const retry = await screen.findByRole("button", { name: "Join group" });
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(screen.getByRole("heading", { name: "Join Flat 12" })).toBeInTheDocument();
+    link.status = 200;
+    fireEvent.click(retry);
+    expect(await screen.findByText("Inside Flat 12")).toBeInTheDocument();
+  });
+
   it("asks to sign in again when the session ended before the click on Join", async () => {
     signedIn = true;
     openLink();
