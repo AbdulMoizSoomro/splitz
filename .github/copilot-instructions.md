@@ -237,7 +237,7 @@ throwing bare `RuntimeException`.
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 621 |
+| Backend (all modules) | `mvn verify` | 627 |
 | Frontend unit | `cd frontend-user && npx vitest run` | 345 |
 | End-to-end | `cd frontend-user && npx playwright test --workers=1` | 65 |
 
