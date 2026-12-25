@@ -7,6 +7,12 @@
 **/target/
 !**/target/*.jar
 
+# Frontend packages and output (installed and built inside Docker)
+**/node_modules/
+**/dist/
+**/test-results/
+**/playwright-report/
+
 # IDE and editor files
 **/.idea/
 **/*.iml
@@ -32,9 +38,14 @@ LICENSE
 # Test files (not needed in production image)
 **/src/test/
 
-# Local configuration
-*.env
-*.local
+# Other checkouts of this repository
+.claude/
+
+# Local configuration. Vite would build the values of a local .env file into the production app.
+**/.env
+**/.env.*
+**/*.env
+**/*.local
 **/*-local.properties
 
 # OS files

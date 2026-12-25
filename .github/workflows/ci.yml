@@ -252,3 +252,114 @@ jobs:
       - name: Tear down the stack
         if: always()
         run: docker compose down -v
+
+  # The e2e job runs the development stages of the Dockerfiles. This one builds the images a deployment
+  # would use, and runs the same suite against them through the production web server.
+  production-images:
+    name: Production Images
+    runs-on: ubuntu-24.04 # see the e2e job
+    needs: build
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml:docker-compose.ci.yml
+      BASE_URL: http://localhost:8088
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The build job has just packaged the same modules, so its packages are the closest match.
+      - name: Restore Maven packages
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-build-
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-user/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend-user
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: frontend-user
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate throwaway secrets
+        run: |
+          sed -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 64 | tr -d '\n')|" \
+              -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
+              -e "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" \
+              .env.example > .env
+
+      - name: Build the production images
+        shell: bash # stops on a failed build although its output is piped
+        run: |
+          mkdir -p ~/.m2/repository
+          docker compose --progress plain build 2>&1 | tee build.log
+          echo "Packages fetched from Maven Central: $(grep -c 'Downloaded from central' build.log)"
+
+      - name: Start the production stack
+        run: docker compose up -d --wait --wait-timeout 300
+
+      # What the browser suite would not notice.
+      - name: Check the web server and the services' defaults
+        run: |
+          expect() { # <status> <path>
+            actual=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL$2")
+            echo "$2: $actual"
+            [ "$actual" = "$1" ] || { echo "::error::$2 answered $actual, expected $1"; exit 1; }
+          }
+          expect 200 /groups/1
+          expect 404 /assets/missing.js
+          expect 404 /api/missing
+          expect 401 /api/user/users/me
+          expect 401 /api/expense/groups
+          expect 404 /api/user/actuator/health
+          expect 404 /api/expense/actuator/health
+
+          # Started with no settings, an image must refuse to run, not fall back to the dev profile.
+          for service in user-service expense-service; do
+            if output=$(timeout 60 docker run --rm "splitz-prod-$service" 2>&1); then
+              echo "::error::$service started without a JWT_SECRET"; exit 1
+            fi
+            grep -q 'JWT_SECRET is missing' <<< "$output" ||
+              { echo "$output"; echo "::error::$service did not ask for a JWT_SECRET"; exit 1; }
+          done
+
+      # The production stack never holds demo data. One of the tests looks for it.
+      - name: Add the demo data
+        run: |
+          docker run --rm --network splitz-prod_default -v "$PWD/config/demo-data:/seed:ro" \
+            node:22-alpine node /seed/seed.mjs
+
+      - name: Run Playwright suite
+        working-directory: frontend-user
+        env:
+          E2E_BASE_URL: ${{ env.BASE_URL }}
+        run: npx playwright test --reporter=list
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-production
+          path: |
+            frontend-user/playwright-report/
+            frontend-user/test-results/
+          retention-days: 7
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 300
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose down -v

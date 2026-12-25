@@ -112,6 +112,7 @@ splitz/
 ├── config/init-db/                # Database bootstrap for the integrated environment
 ├── docs/                          # ADRs, architecture analysis, diagrams
 ├── docker-compose.yml             # Integrated environment
+├── docker-compose.prod.yml        # The production images, running together
 ├── docker-compose.ci.yml          # CI only: builds from cached Maven packages
 └── CONTEXT.md                     # Domain language (source of truth)
 ```
@@ -242,7 +243,7 @@ The suite requires the integrated Docker stack to be running.
 
 ### Continuous integration
 
-Four jobs, in dependency order:
+Five jobs. `e2e` and `production-images` run at the same time as `test`:
 
 | Job | Command | Purpose |
 |-----|---------|---------|
@@ -250,6 +251,7 @@ Four jobs, in dependency order:
 | `build` | `mvn package -DskipTests` | Compile all modules |
 | `test` | `mvn verify` | Backend suite with JaCoCo coverage |
 | `e2e` | Playwright | Full stack in Docker, then the end-to-end suite |
+| `production-images` | Playwright | The same suite against the images a deployment would use |
 
 ---
 
@@ -377,14 +379,16 @@ curl http://localhost:8080/users/me -H "Authorization: Bearer $TOKEN"
 
 | Variable | Used by | Default |
 |----------|---------|---------|
-| `SPRING_PROFILES_ACTIVE` | Both services | `dev` |
+| `SPRING_PROFILES_ACTIVE` | Both services | `dev`; `prod` in the production images |
 | `JWT_SECRET` | Both services | None in production; a published key in `dev` and `compose` |
 | `POSTGRES_URL` | Both services | — |
 | `POSTGRES_USER` · `POSTGRES_PASSWORD` | Both services | — |
 | `SPRING_RABBITMQ_HOST` · `SPRING_RABBITMQ_PORT` | Both services | — |
+| `SPRING_RABBITMQ_USERNAME` · `SPRING_RABBITMQ_PASSWORD` | Both services | `guest` |
 | `CORS_ALLOWED_ORIGINS` | Both services | `http://localhost` |
 | `AUTH_COOKIE_SECURE` | `user-service` | `true` (keep it; `false` only for a plain-HTTP origin whose browser refuses `Secure` cookies) |
-| `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend | `/api/user`, `/api/expense` |
+| `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend, at build time | `/api/user`, `/api/expense` |
+| `USER_SERVICE_ADDR` · `EXPENSE_SERVICE_ADDR` | Production web image | `user-service:8080`, `expense-service:8081` |
 
 See `docker-compose.yml` for the integrated values.
 
@@ -403,6 +407,22 @@ openssl rand -base64 64 | tr -d '\n'
 ```
 
 Changing the key signs everyone out. Local development, the tests and Docker Compose need no setup.
+
+### Running the production images
+
+`docker-compose.prod.yml` builds and runs the images a deployment would use: packaged services and an
+nginx web server that serves the built app and forwards `/api/user` and `/api/expense`. It starts
+empty, without demo data, and stays apart from the development stack.
+
+```bash
+cp .env.example .env      # then fill in the secrets
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+The app is then on http://localhost:8088. To put it on the internet, run a reverse proxy with HTTPS in
+front of that port and set `PUBLIC_ORIGIN` to the address people use. Browsers do not keep the login
+cookie over plain HTTP, except on `localhost`. The databases, the broker and the services' health
+details stay on the private Docker network.
 
 ---
 
