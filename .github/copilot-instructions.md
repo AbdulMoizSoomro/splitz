@@ -171,14 +171,16 @@ have an HTTP fallback, and friendship queries use HTTP in both profiles.
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `SPRING_PROFILES_ACTIVE` | Both services | `dev` |
+| `JWT_SECRET` | Both services | None in production, where startup fails without a private key; a published key in `dev` and `compose` |
 | `POSTGRES_URL` · `POSTGRES_USER` · `POSTGRES_PASSWORD` | Both services | — |
 | `SPRING_RABBITMQ_HOST` · `SPRING_RABBITMQ_PORT` | Both services | — |
 | `CORS_ALLOWED_ORIGINS` | Both services | `http://localhost` |
 | `AUTH_COOKIE_SECURE` | `user-service` | `true`; `false` only for a plain-HTTP origin whose browser refuses `Secure` cookies |
 | `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend | `/api/user`, `/api/expense` |
 
-Each service has `application.properties`, `application-dev.properties` (H2) and
-`application-prod.properties` (PostgreSQL), plus a committed `application.properties.example`.
+Each service has `application.properties`, `application-dev.properties` (H2),
+`application-prod.properties` (PostgreSQL) and `application-compose.properties` (the production
+settings for the local Compose stack), plus a committed `application.properties.example`.
 Never hardcode environment-specific values in code.
 
 ---

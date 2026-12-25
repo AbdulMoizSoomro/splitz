@@ -121,8 +121,7 @@ The User Service handles authentication, user management, and friendship relatio
 2. **JWT Secret Management**
    - Currently property-driven (`application.properties`)
    - **Risk:** Committed secrets in version control (dev default exists)
-   - **Status:** Environment variable support exists (`${JWT_SECRET:default}`), but not enforced
-   - **Recommendation:** Fail on startup if `JWT_SECRET` is not externalized in production profile
+   - **Status:** Enforced. `JwtSecretGuard` stops startup if `JWT_SECRET` is missing, or is the published key outside the `dev`, `test` and `compose` profiles
 
 3. **Missing Input Validation**
    - Entity-level validation present, but some DTO validations missing
@@ -611,9 +610,8 @@ Shared security module providing JWT utilities and request filtering for authent
 **Vulnerabilities:**
 
 1. **JWT Secret Exposure Risk (Medium):**
-   - Default secret exists in properties file
-   - No validation that secret is externalized in production
-   - **Mitigation:** Fail on startup if default secret used in prod profile
+   - A published default exists for the `dev`, `test` and `compose` profiles only
+   - **Mitigated:** `JwtSecretGuard` stops startup if that key is used in any other profile, or if no key is set
 
 2. **No Rate Limiting (High):**
    - `/authenticate` endpoint unprotected against brute force
