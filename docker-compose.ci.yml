@@ -1,5 +1,5 @@
-# Used only by the e2e job in .github/workflows/ci.yml. Compose does not load this file by itself, so
-# local builds are unaffected.
+# Used only by .github/workflows/ci.yml, on top of docker-compose.yml or docker-compose.prod.yml. Compose
+# does not load this file by itself, so local builds are unaffected.
 #
 # Fills the empty `m2` stage of each service's Dockerfile with the runner's cached Maven repository.
 # Each image, and the volume created from it, holds its own copy: two services writing to one

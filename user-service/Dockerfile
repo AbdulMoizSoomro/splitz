@@ -69,8 +69,9 @@ COPY --from=builder /build/extracted/dependencies/ ./
 COPY --from=builder /build/extracted/spring-boot-loader/ ./
 COPY --from=builder /build/extracted/snapshot-dependencies/ ./
 COPY --from=builder /build/extracted/application/ ./
-RUN chown -R splitz:splitz /app
 USER splitz
+# Without this the packaged default applies: `dev`, with an in-memory database and a published key.
+ENV SPRING_PROFILES_ACTIVE=prod
 EXPOSE 8080
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher"]
