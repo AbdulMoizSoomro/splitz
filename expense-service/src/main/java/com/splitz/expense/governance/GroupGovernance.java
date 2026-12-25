@@ -21,6 +21,13 @@ public interface GroupGovernance {
   void assertCanManageMembers(Long groupId, Long actorUserId);
 
   /**
+   * Asserts that an acting user may add someone to the group as an admin. Being allowed to manage
+   * members is not enough: as with changing a role, only group admins (or global admins) can make
+   * someone an admin. Throws UnauthorizedException if not authorized.
+   */
+  void assertCanAddAdmin(Long groupId, Long actorUserId);
+
+  /**
    * Whether this user's own place in the group lets them manage members right now. Unlike {@link
    * #assertCanManageMembers}, the caller being a global admin does not count, because the question
    * can be about someone else: an invite link is checked against its creator while a visitor opens
