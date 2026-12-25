@@ -544,6 +544,29 @@ public class DefaultFinancialLedgerEngine implements FinancialLedgerEngine {
   }
 
   @Override
+  public boolean hasOpenBalances(Long userId) {
+    // Without deleted groups, which take no payments: nothing in them could still be settled.
+    List<Long> groupIds =
+        groupMemberRepository.findByUserId(userId).stream()
+            .map(GroupMember::getGroup)
+            .filter(Group::isActive)
+            .map(Group::getId)
+            .toList();
+    for (Long groupId : groupIds) {
+      // The net balance alone would miss debts that cancel out but that the group keeps apart.
+      if (calculateUserBalanceInGroup(userId, groupId).compareTo(BigDecimal.ZERO) != 0
+          || !counterpartyBalancesInGroup(userId, groupId).isEmpty()) {
+        return true;
+      }
+    }
+
+    Map<Long, BigDecimal> directBalances = new HashMap<>();
+    accumulateGlobalSettlements(userId, directBalances);
+    return directBalances.values().stream()
+        .anyMatch(balance -> balance.abs().compareTo(BALANCE_TOLERANCE) >= 0);
+  }
+
+  @Override
   public BigDecimal calculateUserBalanceInGroup(Long userId, Long groupId) {
     Map<Long, Map<Long, BigDecimal>> balances =
         calculateBalancesInGroups(List.of(userId), List.of(groupId));

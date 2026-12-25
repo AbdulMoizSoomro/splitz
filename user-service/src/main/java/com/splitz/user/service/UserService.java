@@ -1,6 +1,7 @@
 package com.splitz.user.service;
 
 import com.splitz.event.UserEvent;
+import com.splitz.user.client.ExpenseServiceClient;
 import com.splitz.user.dto.UpdateUserDTO;
 import com.splitz.user.dto.UserDTO;
 import com.splitz.user.event.DomainEventPublisher;
@@ -22,7 +23,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +36,8 @@ public class UserService implements UserDetailsService {
   private final DomainEventPublisher eventPublisher;
   private final UserMapper userMapper;
   private final BCryptPasswordEncoder passwordEncoder;
+  private final ExpenseServiceClient expenseServiceClient;
+  private final PlatformTransactionManager transactionManager;
 
   public Page<UserDTO> getAllUsers(Pageable pageable) {
     return userRepository.findAll(pageable).map(userMapper::toDTO);
@@ -113,15 +118,27 @@ public class UserService implements UserDetailsService {
     return userMapper.toDTO(updatedUser);
   }
 
-  @Transactional
+  /**
+   * Deletes the account unless a debt or a group still depends on it (ADR 0009). Asks
+   * expense-service before the transaction starts, so that none stays open during a slow answer.
+   */
   public void deleteUser(Long id) {
-    User user =
-        userRepository
-            .findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
-    userRepository.deleteById(id);
+    if (!userRepository.existsById(id)) {
+      throw userNotFound(id);
+    }
+    expenseServiceClient.assertAccountDeletable(id);
 
-    publishUserEvent("USER_DELETED", user);
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              User user = userRepository.findById(id).orElseThrow(() -> userNotFound(id));
+              userRepository.delete(user);
+              publishUserEvent("USER_DELETED", user);
+            });
+  }
+
+  private static ResourceNotFoundException userNotFound(Long id) {
+    return new ResourceNotFoundException("User not found with id: " + id);
   }
 
   private void publishUserEvent(String eventType, User user) {

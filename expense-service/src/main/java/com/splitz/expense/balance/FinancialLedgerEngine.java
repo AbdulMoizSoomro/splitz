@@ -34,6 +34,13 @@ public interface FinancialLedgerEngine {
    */
   FriendBalanceResponseDTO getNetBalanceWithFriend(Long userId, Long friendId);
 
+  /**
+   * Whether the user still owes or is owed anything, in any single group or directly. Unlike the
+   * total of {@link #getUserBalances}, debts in different places never cancel each other out here:
+   * each would stay open where it is.
+   */
+  boolean hasOpenBalances(Long userId);
+
   /** Resolves member balance sheets and simplified group debts. */
   GroupBalanceResponseDTO getGroupBalances(Long groupId);
 

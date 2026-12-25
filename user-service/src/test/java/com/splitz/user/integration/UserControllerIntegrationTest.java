@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.splitz.security.AuthCookie;
+import com.splitz.user.client.ExpenseServiceClient;
 import com.splitz.user.dto.UserDTO;
 import com.splitz.user.model.Role;
 import com.splitz.user.model.User;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -59,6 +61,9 @@ class UserControllerIntegrationTest {
   @Autowired private BCryptPasswordEncoder passwordEncoder;
 
   @Autowired private ObjectMapper objectMapper;
+
+  /** Lets every deletion through; AccountDeletionIntegrationTest covers the refusals. */
+  @MockBean private ExpenseServiceClient expenseServiceClient;
 
   private String baseUrl;
   private Long testUserId;

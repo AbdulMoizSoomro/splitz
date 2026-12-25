@@ -3,6 +3,8 @@ package com.splitz.user.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -14,6 +16,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
   @ExceptionHandler(UserAlreadyExistsException.class)
   public ProblemDetail handleUserAlreadyExists(
@@ -33,6 +37,30 @@ public class GlobalExceptionHandler {
     problem.setTitle("Resource Not Found");
     problem.setDetail(ex.getMessage());
     problem.setType(URI.create("https://example.com/errors/resource-not-found"));
+    problem.setInstance(URI.create(request.getRequestURI()));
+    return problem;
+  }
+
+  @ExceptionHandler(AccountNotDeletableException.class)
+  public ProblemDetail handleAccountNotDeletable(
+      AccountNotDeletableException ex, HttpServletRequest request) {
+    ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+    problem.setTitle("Account Cannot Be Deleted");
+    problem.setDetail(ex.getMessage());
+    problem.setType(URI.create("https://example.com/errors/account-not-deletable"));
+    problem.setInstance(URI.create(request.getRequestURI()));
+    return problem;
+  }
+
+  @ExceptionHandler(ExpenseServiceUnavailableException.class)
+  public ProblemDetail handleExpenseServiceUnavailable(
+      ExpenseServiceUnavailableException ex, HttpServletRequest request) {
+    // The cause names the internal URL, so it goes to the log and never into the response.
+    log.warn("expense-service unavailable during request {}", request.getRequestURI(), ex);
+    ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    problem.setTitle("Expense Service Unavailable");
+    problem.setDetail(ex.getMessage());
+    problem.setType(URI.create("https://example.com/errors/expense-service-unavailable"));
     problem.setInstance(URI.create(request.getRequestURI()));
     return problem;
   }
