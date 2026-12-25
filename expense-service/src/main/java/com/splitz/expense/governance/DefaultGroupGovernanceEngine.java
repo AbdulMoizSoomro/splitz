@@ -66,6 +66,22 @@ public class DefaultGroupGovernanceEngine implements GroupGovernance {
   }
 
   @Override
+  public void assertCanAddAdmin(Long groupId, Long actorUserId) {
+    getActiveGroup(groupId);
+    if (splitzAuthorizer.isAdmin()) {
+      return;
+    }
+    GroupMember member =
+        groupMemberRepository
+            .findByGroupIdAndUserId(groupId, actorUserId)
+            .orElseThrow(() -> new UnauthorizedException("You are not a member of this group"));
+
+    if (member.getRole() != GroupRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can add another admin");
+    }
+  }
+
+  @Override
   public boolean canManageMembers(Long groupId, Long userId) {
     return groupRepository
         .findById(groupId)
