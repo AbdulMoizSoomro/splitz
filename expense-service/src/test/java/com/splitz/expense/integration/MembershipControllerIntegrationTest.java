@@ -37,6 +37,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -92,6 +93,80 @@ public class MembershipControllerIntegrationTest {
         .andExpect(jsonPath("$.members").isArray());
 
     assertThat(groupMemberRepository.existsByGroupIdAndUserId(saved.getId(), 200L)).isTrue();
+  }
+
+  @Test
+  void addMember_AsAdminRole_byAPlainMember_isForbidden() throws Exception {
+    Group saved = groupWithOwner100AndMember200();
+
+    addMember(saved, 200L, 300L, GroupRole.ADMIN).andExpect(status().isForbidden());
+
+    assertThat(groupMemberRepository.existsByGroupIdAndUserId(saved.getId(), 300L)).isFalse();
+  }
+
+  @Test
+  void addMember_byAPlainMember_stillAddsAMember() throws Exception {
+    Group saved = groupWithOwner100AndMember200();
+
+    addMember(saved, 200L, 300L, GroupRole.MEMBER).andExpect(status().isCreated());
+    addMember(saved, 200L, 400L, null).andExpect(status().isCreated());
+
+    assertThat(roleOf(saved, 300L)).isEqualTo(GroupRole.MEMBER);
+    assertThat(roleOf(saved, 400L)).isEqualTo(GroupRole.MEMBER);
+  }
+
+  @Test
+  void addMember_AsAdminRole_byAnAdmin_succeeds() throws Exception {
+    Group saved = groupWithOwner100AndMember200();
+
+    addMember(saved, 100L, 300L, GroupRole.ADMIN).andExpect(status().isCreated());
+
+    assertThat(roleOf(saved, 300L)).isEqualTo(GroupRole.ADMIN);
+  }
+
+  @Test
+  void updateMemberRole_byAPlainMember_cannotMakeAnyoneAdmin() throws Exception {
+    Group saved = groupWithOwner100AndMember200();
+    addMember(saved, 100L, 300L, GroupRole.MEMBER).andExpect(status().isCreated());
+
+    UpdateMemberRoleRequest request = new UpdateMemberRoleRequest(GroupRole.ADMIN);
+    for (long target : new long[] {200L, 300L}) {
+      mockMvc
+          .perform(
+              put("/groups/" + saved.getId() + "/members/" + target + "/role")
+                  .header("Authorization", tokenFor(200L))
+                  .contentType(APPLICATION_JSON)
+                  .content(objectMapper.writeValueAsString(request)))
+          .andExpect(status().isForbidden());
+      assertThat(roleOf(saved, target)).isEqualTo(GroupRole.MEMBER);
+    }
+  }
+
+  /** Leaves the group settings at their defaults, which let members add people. */
+  private Group groupWithOwner100AndMember200() {
+    Group g = Group.builder().name("G1").createdBy(100L).active(true).build();
+    g.addMember(GroupMember.builder().userId(100L).role(GroupRole.ADMIN).build());
+    g.addMember(GroupMember.builder().userId(200L).role(GroupRole.MEMBER).build());
+    return groupRepository.save(g);
+  }
+
+  private ResultActions addMember(Group group, long actorId, long newMemberId, GroupRole role)
+      throws Exception {
+    AddMemberRequest request = new AddMemberRequest();
+    request.setUserId(newMemberId);
+    request.setRole(role);
+    return mockMvc.perform(
+        post("/groups/" + group.getId() + "/members")
+            .header("Authorization", tokenFor(actorId))
+            .contentType(APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(request)));
+  }
+
+  private GroupRole roleOf(Group group, long userId) {
+    return groupMemberRepository
+        .findByGroupIdAndUserId(group.getId(), userId)
+        .orElseThrow()
+        .getRole();
   }
 
   @Test

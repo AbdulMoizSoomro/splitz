@@ -197,6 +197,38 @@ class GroupGovernanceTest {
   // canManageMembers applies the same rule to one user's own standing, whoever is asking.
 
   @Test
+  void assertCanAddAdmin_WhenUserIsAdmin_ShouldSucceed() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 200L)).thenReturn(Optional.of(admin));
+
+    assertDoesNotThrow(() -> groupGovernance.assertCanAddAdmin(1L, 200L));
+  }
+
+  @Test
+  void assertCanAddAdmin_WhenMemberMayManageMembers_ShouldStillThrowUnauthorized() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 100L)).thenReturn(Optional.of(member));
+
+    assertThrows(UnauthorizedException.class, () -> groupGovernance.assertCanAddAdmin(1L, 100L));
+  }
+
+  @Test
+  void assertCanAddAdmin_WhenUserIsNotInTheGroup_ShouldThrowUnauthorized() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(groupMemberRepository.findByGroupIdAndUserId(1L, 999L)).thenReturn(Optional.empty());
+
+    assertThrows(UnauthorizedException.class, () -> groupGovernance.assertCanAddAdmin(1L, 999L));
+  }
+
+  @Test
+  void assertCanAddAdmin_WhenUserIsGlobalAdmin_ShouldSucceed() {
+    when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
+    when(splitzAuthorizer.isAdmin()).thenReturn(true);
+
+    assertDoesNotThrow(() -> groupGovernance.assertCanAddAdmin(1L, 999L));
+  }
+
+  @Test
   void canManageMembers_FollowsRoleOwnershipAndSetting() {
     when(groupRepository.findById(1L)).thenReturn(Optional.of(group));
     when(groupMemberRepository.findByGroupIdAndUserId(1L, 100L)).thenReturn(Optional.of(member));
