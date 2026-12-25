@@ -421,8 +421,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 The app is then on http://localhost:8088. To put it on the internet, run a reverse proxy with HTTPS in
 front of that port and set `PUBLIC_ORIGIN` to the address people use. Browsers do not keep the login
-cookie over plain HTTP, except on `localhost`. The databases, the broker and the services' health
-details stay on the private Docker network.
+cookie over plain HTTP, except on `localhost`. The databases, the broker, and the services' health
+details and API documentation stay on the private Docker network.
 
 ---
 

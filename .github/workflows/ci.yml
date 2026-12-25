@@ -322,8 +322,12 @@ jobs:
           expect 404 /api/missing
           expect 401 /api/user/users/me
           expect 401 /api/expense/groups
-          expect 404 /api/user/actuator/health
-          expect 404 /api/expense/actuator/health
+          for service in user expense; do
+            expect 404 /api/$service/actuator/health
+            expect 404 /api/$service/v3/api-docs
+            expect 404 /api/$service/swagger-ui.html
+            expect 404 /api/$service/swagger-ui/index.html
+          done
 
           # Started with no settings, an image must refuse to run, not fall back to the dev profile.
           for service in user-service expense-service; do

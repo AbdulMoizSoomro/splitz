@@ -26,8 +26,9 @@ server {
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
-    # Health details name the database and broker. They are for the private network only.
-    location ~ ^/api/(user|expense)/actuator {
+    # For the private network only: health details, which name the database and broker, and the API
+    # documentation, which the services serve without a login.
+    location ~ ^/api/(user|expense)/(actuator|v3/api-docs|swagger-ui) {
         return 404;
     }
 
