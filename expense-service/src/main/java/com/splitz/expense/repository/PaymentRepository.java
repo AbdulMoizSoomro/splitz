@@ -67,6 +67,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
       @Param("statuses") Collection<SettlementStatus> statuses);
 
   @Query(
+      "SELECT COUNT(p) > 0 FROM Payment p "
+          + "WHERE (p.payerId = :userId OR p.payeeId = :userId) AND p.status IN :statuses")
+  boolean existsForUserWithStatusIn(
+      @Param("userId") Long userId, @Param("statuses") Collection<SettlementStatus> statuses);
+
+  @Query(
       "SELECT p FROM Payment p WHERE p.type = com.splitz.expense.model.PaymentType.DIRECT "
           + "AND (p.payerId = :userId OR p.payeeId = :userId) AND p.status IN :statuses")
   List<Payment> findDirectPaymentsForUser(

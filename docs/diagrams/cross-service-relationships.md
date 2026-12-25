@@ -13,6 +13,7 @@ classDiagram
         class BalanceService
         class UserClient
         class RestClientUserClient
+        class AccountDeletionCheckController
     }
 
     <<interface>> UserClient
@@ -21,6 +22,7 @@ classDiagram
     namespace User_Service {
         class UserController
         class UserService
+        class ExpenseServiceClient
     }
 
     %% Internal Expense Service Relationships
@@ -32,6 +34,8 @@ classDiagram
     %% Cross-Service Interaction (Logical)
     RestClientUserClient --|> UserController : HTTP GET /users/{id}
     RestClientUserClient --|> UserController : HTTP GET /users/bulk
+    UserService --> ExpenseServiceClient : uses
+    ExpenseServiceClient --|> AccountDeletionCheckController : HTTP GET /users/{id}/deletion-check
 
     %% Styling
     style Expense_Service fill:#bbf,stroke:#333,stroke-width:2px
@@ -52,6 +56,10 @@ The `RestClientUserClient` is the concrete implementation that uses Spring's `Re
 - `GET /users/bulk`: To fetch information for multiple users simultaneously (used for balancing and group member lists).
 
 Both calls, and the friends lookup, stop waiting after `services.user-service.connect-timeout` (2s) and `services.user-service.read-timeout` (5s). If `user-service` cannot be reached or does not answer in time, the Expense Service responds with a 503 problem detail.
+
+### ExpenseServiceClient
+
+Before `UserService` deletes an account, `ExpenseServiceClient` in the User Service calls `GET /users/{id}/deletion-check` in the Expense Service. The timeouts are `services.expense-service.connect-timeout` (2s) and `services.expense-service.read-timeout` (5s). Without a clear yes the account is kept (ADR 0009).
 
 ### Security & Propagation
 

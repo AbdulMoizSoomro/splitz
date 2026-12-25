@@ -155,14 +155,24 @@ public class UserController {
   @Operation(
       summary = "Delete user",
       description =
-          "Deletes a user account. Only the user themselves or an ADMIN can perform this action.",
+          "Deletes a user account. Only the user themselves or an ADMIN can perform this action."
+              + " Refused while the user has open balances or unconfirmed payments, or owns a"
+              + " group.",
       responses = {
         @ApiResponse(responseCode = "204", description = "User successfully deleted"),
         @ApiResponse(
             responseCode = "403",
             description = "Forbidden - Not owner or admin",
             content = @Content),
-        @ApiResponse(responseCode = "404", description = "User not found", content = @Content)
+        @ApiResponse(responseCode = "404", description = "User not found", content = @Content),
+        @ApiResponse(
+            responseCode = "409",
+            description = "Open balances, unconfirmed payments or owned groups remain",
+            content = @Content),
+        @ApiResponse(
+            responseCode = "503",
+            description = "Expense service did not answer; nothing was deleted",
+            content = @Content)
       })
   @DeleteMapping("/{id}")
   @PreAuthorize("@splitzAuthorizer.isSelfOrAdmin(#id)")

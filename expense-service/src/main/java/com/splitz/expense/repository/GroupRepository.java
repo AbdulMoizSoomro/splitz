@@ -60,4 +60,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
   }
 
   boolean existsByIdAndActiveTrue(Long id);
+
+  /** The groups this person owns now; {@code createdBy} moves when ownership does. */
+  List<Group> findByCreatedByAndActiveTrueOrderByNameAsc(Long ownerId);
 }

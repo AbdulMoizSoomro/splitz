@@ -18,6 +18,12 @@ jwt.secret=${JWT_SECRET:}
 # refuses Secure cookies (Safari on localhost, or a LAN address).
 # app.security.auth-cookie.secure=${AUTH_COOKIE_SECURE:true}
 
+# Expense service, asked before an account is deleted
+services.expense-service.url=http://localhost:8081
+# How long to wait for it to accept a connection, and then for each read of its answer
+services.expense-service.connect-timeout=2s
+services.expense-service.read-timeout=5s
+
 # Actuator Configuration
 management.endpoints.web.exposure.include=health,info
 management.endpoint.health.show-details=always
