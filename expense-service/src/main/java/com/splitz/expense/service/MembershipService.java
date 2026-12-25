@@ -47,6 +47,10 @@ public class MembershipService {
 
   public GroupDTO addMember(Long groupId, AddMemberRequest request, Long userId) {
     groupGovernance.assertCanManageMembers(groupId, userId);
+    GroupRole role = Optional.ofNullable(request.getRole()).orElse(GroupRole.MEMBER);
+    if (role == GroupRole.ADMIN) {
+      groupGovernance.assertCanAddAdmin(groupId, userId);
+    }
     Group group = getGroupWithMembers(groupId);
 
     if (groupMemberRepository.existsByGroupIdAndUserId(groupId, request.getUserId())) {
@@ -57,7 +61,6 @@ public class MembershipService {
       throw new ResourceNotFoundException("User not found with id: " + request.getUserId());
     }
 
-    GroupRole role = Optional.ofNullable(request.getRole()).orElse(GroupRole.MEMBER);
     GroupMember member = GroupMember.builder().userId(request.getUserId()).role(role).build();
     group.addMember(member);
 

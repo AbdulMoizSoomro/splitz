@@ -213,7 +213,7 @@ cd frontend-user && npm ci && npm run dev
 
 | Suite | Command | Count |
 |-------|---------|-------|
-| Backend (all modules) | `mvn verify` | 701 tests |
+| Backend (all modules) | `mvn verify` | 713 tests |
 | Frontend unit | `cd frontend-user && npx vitest run` | 367 tests |
 | End-to-end | `cd frontend-user && npx playwright test` | 67 tests |
 
@@ -378,6 +378,7 @@ curl http://localhost:8080/users/me -H "Authorization: Bearer $TOKEN"
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `SPRING_PROFILES_ACTIVE` | Both services | `dev` |
+| `JWT_SECRET` | Both services | None in production; a published key in `dev` and `compose` |
 | `POSTGRES_URL` | Both services | — |
 | `POSTGRES_USER` · `POSTGRES_PASSWORD` | Both services | — |
 | `SPRING_RABBITMQ_HOST` · `SPRING_RABBITMQ_PORT` | Both services | — |
@@ -386,6 +387,22 @@ curl http://localhost:8080/users/me -H "Authorization: Bearer $TOKEN"
 | `VITE_USER_SERVICE_URL` · `VITE_EXPENSE_SERVICE_URL` | Frontend | `/api/user`, `/api/expense` |
 
 See `docker-compose.yml` for the integrated values.
+
+### Login signing key
+
+`JWT_SECRET` signs every login token, and roles are read from the token, so whoever knows the key can
+sign in as any user or administrator. Both services refuse to start when it is missing. They also
+refuse the key published in this repository unless every active profile is `dev`, `test` or
+`compose`. Those profiles are for local use and tests only: never deploy with them.
+
+For a deployment, use `SPRING_PROFILES_ACTIVE=prod` and give both services the same Base64-encoded
+key of at least 32 bytes, kept outside the repository. To generate one:
+
+```bash
+openssl rand -base64 64 | tr -d '\n'
+```
+
+Changing the key signs everyone out. Local development, the tests and Docker Compose need no setup.
 
 ---
 
